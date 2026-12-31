@@ -1,0 +1,121 @@
+name: Lutris Libadwaita (Debian Sid ARM64)
+
+on:
+  push:
+    branches: [lutris-adwaita]
+    paths:
+      - 'lutris-adwaita/**'
+      - '.github/workflows/lutris-adwaita.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/lutris-adwaita'
+    runs-on: ubuntu-24.04-arm
+    container: debian:sid
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      DEB_BUILD_OPTIONS: 'parallel=4 noautodbgsym'
+      DEBFULLNAME: 'Lutris Adwaita build'
+      DEBEMAIL: 'build@localhost'
+    steps:
+      - name: Bootstrap Debian Sid ARM64
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential debhelper devscripts equivs \
+            python3 gettext desktop-file-utils xvfb xauth dbus-x11 \
+            python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+          test "$(dpkg --print-architecture)" = arm64
+          test "$(uname -m)" = aarch64
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Read pinned upstream commit
+        id: upstream
+        run: |
+          ref=$(cat lutris-adwaita/upstream-ref)
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        with:
+          repository: lutris/lutris
+          ref: ${{ steps.upstream.outputs.ref }}
+          path: lutris-source
+          persist-credentials: false
+
+      - name: Apply and check UI-only patch
+        run: |
+          cd lutris-source
+          test "$(git rev-parse HEAD)" = "$(cat ../lutris-adwaita/upstream-ref)"
+          for patch in ../lutris-adwaita/patches/*.patch; do
+            git apply --check "$patch"
+            git apply "$patch"
+          done
+          git diff --check
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          allowed = {
+              'debian/control',
+              'lutris/gui/__init__.py',
+              'lutris/gui/application.py',
+              'lutris/gui/lutriswindow.py',
+              'lutris/gui/widgets/game_bar.py',
+              'lutris/style_manager.py',
+              'share/lutris/ui/lutris-window.ui',
+              'share/lutris/ui/lutris.css',
+          }
+          changed = set(subprocess.check_output(['git', 'diff', '--name-only'], text=True).splitlines())
+          changed.update(subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard'], text=True).splitlines())
+          if not changed or changed - allowed:
+              sys.exit(f"Unexpected upstream changes: {changed - allowed}")
+          print("Only approved UI and packaging files changed")
+          PY
+          PYTHONPYCACHEPREFIX=/tmp/lutris-pycache python3 -m compileall -q lutris
+          dbus-run-session -- xvfb-run -a python3 ../lutris-adwaita/smoke-ui.py .
+
+      - name: Build Debian package
+        working-directory: lutris-source
+        run: |
+          # Use upstream's Debian packaging; only add the Adwaita runtime dependency.
+          mk-build-deps --install --remove \
+            --tool 'apt-get -y --no-install-recommends' debian/control
+          dpkg-checkbuilddeps
+          version="$(dpkg-parsechangelog -S Version)+adwaita1.git$(git rev-parse --short=8 HEAD)"
+          dch --newversion "$version" --distribution unstable 'Port the main window to libadwaita.'
+          dpkg-buildpackage -b -us -uc
+
+      - name: Verify and install package in CI
+        run: |
+          mkdir -p artifacts
+          shopt -s nullglob
+          packages=(lutris_*_all.deb lutris_*_arm64.deb)
+          test "${#packages[@]}" -eq 1
+          for package in "${packages[@]}"; do
+            dpkg-deb --info "$package"
+            test "$(dpkg-deb -f "$package" Package)" = lutris
+            dpkg-deb -f "$package" Depends | grep -F 'gir1.2-adw-1'
+            cp "$package" artifacts/
+            apt-get install -y --no-install-recommends "./$package"
+          done
+          home=$(mktemp -d)
+          chown nobody:nogroup "$home"
+          runuser -u nobody -- env HOME="$home" LUTRIS_SKIP_INIT=1 \
+            dbus-run-session -- xvfb-run -a /usr/games/lutris --version
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lutris-adwaita-sid-arm64
+          path: artifacts/lutris_*.deb
+          if-no-files-found: error

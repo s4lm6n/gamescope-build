@@ -1,0 +1,728 @@
+diff --git a/debian/control b/debian/control
+index d4b7c89..5102cc0 100644
+--- a/debian/control
++++ b/debian/control
+@@ -28,6 +28,7 @@ Depends: ${misc:Depends},
+          python3-distro,
+          python3-dbus,
+          gir1.2-gtk-4.0,
++         gir1.2-adw-1 (>= 1.4),
+          gir1.2-webkit-6.0,
+          glib-networking,
+          psmisc,
+diff --git a/lutris/gui/__init__.py b/lutris/gui/__init__.py
+index c915116..e597842 100644
+--- a/lutris/gui/__init__.py
++++ b/lutris/gui/__init__.py
+@@ -3,3 +3,4 @@
+ import gi
+ 
+ gi.require_version("PangoCairo", "1.0")
++gi.require_version("Adw", "1")
+diff --git a/lutris/gui/application.py b/lutris/gui/application.py
+index a941443..43b58f9 100644
+--- a/lutris/gui/application.py
++++ b/lutris/gui/application.py
+@@ -29,7 +29,7 @@ from gettext import gettext as _
+ from typing import TYPE_CHECKING, Any, Type, TypeVar
+ 
+ import yaml
+-from gi.repository import Gdk, Gio, GLib, Gtk
++from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+ 
+ from lutris import settings
+ from lutris.api import get_runners, parse_installer_url
+@@ -76,7 +76,7 @@ if TYPE_CHECKING:
+     GtkWindowType = TypeVar("GtkWindowType", bound=Gtk.Window)
+ 
+ 
+-class LutrisApplication(Gtk.Application):
++class LutrisApplication(Adw.Application):
+     def __init__(self) -> None:
+         super().__init__(
+             application_id="net.lutris.Lutris",
+@@ -106,6 +106,7 @@ class LutrisApplication(Gtk.Application):
+         self.tray = None
+ 
+         self.quit_on_game_exit = False
++        Adw.init()
+         self.style_manager = StyleManager()
+ 
+         if os.geteuid() == 0:
+@@ -365,7 +366,7 @@ class LutrisApplication(Gtk.Application):
+ 
+     def do_startup(self) -> None:  # pylint: disable=arguments-differ
+         """Sets up the application on first start."""
+-        Gtk.Application.do_startup(self)
++        super().do_startup()
+         file_handler.doRollover()
+         signal.signal(signal.SIGINT, signal.SIG_DFL)
+ 
+@@ -1217,7 +1218,7 @@ class LutrisApplication(Gtk.Application):
+             sweep_installer_cache()
+         except Exception as ex:
+             logger.exception("Failed to clean up the installer cache: %s", ex)
+-        Gtk.Application.do_shutdown(self)
++        super().do_shutdown()
+ 
+     def set_tray_icon(self) -> None:
+         """Creates or destroys a tray icon for the application"""
+diff --git a/lutris/gui/lutriswindow.py b/lutris/gui/lutriswindow.py
+index 34b900d..e73097a 100644
+--- a/lutris/gui/lutriswindow.py
++++ b/lutris/gui/lutriswindow.py
+@@ -10,7 +10,7 @@ from gettext import gettext as _
+ from gettext import ngettext
+ from typing import cast
+ 
+-from gi.repository import Gdk, Gio, GLib, Gtk
++from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+ 
+ from lutris import services, settings
+ from lutris.api import (
+@@ -68,7 +68,7 @@ from lutris.util.wine.wine import clear_wine_version_cache
+ 
+ 
+ @Gtk.Template(filename=os.path.join(datapath.get(), "ui", "lutris-window.ui"))
+-class LutrisWindow(Gtk.ApplicationWindow, DialogLaunchUIDelegate, DialogInstallUIDelegate):  # type:ignore[misc]
++class LutrisWindow(Adw.ApplicationWindow, DialogLaunchUIDelegate, DialogInstallUIDelegate):  # type:ignore[misc]
+     """Handler class for main window signals."""
+ 
+     default_view_type = "grid"
+@@ -77,11 +77,11 @@ class LutrisWindow(Gtk.ApplicationWindow, DialogLaunchUIDelegate, DialogInstallU
+ 
+     __gtype_name__ = "LutrisWindow"
+     games_stack: Gtk.Stack = Gtk.Template.Child()
+-    sidebar_revealer: Gtk.Revealer = Gtk.Template.Child()
++    sidebar_split: Adw.OverlaySplitView = Gtk.Template.Child()
+     sidebar_scrolled: Gtk.ScrolledWindow = Gtk.Template.Child()
+     game_revealer: Gtk.Revealer = Gtk.Template.Child()
+     search_entry: Gtk.SearchEntry = Gtk.Template.Child()
+-    search_filters_button: Gtk.MenuButton = Gtk.Template.Child()
++    search_filters_button: Gtk.ToggleButton = Gtk.Template.Child()
+     search_box: Gtk.Box = Gtk.Template.Child()
+     add_game_button: Gtk.Button = Gtk.Template.Child()
+     viewtype_button: Gtk.Button = Gtk.Template.Child()
+@@ -192,13 +192,21 @@ class LutrisWindow(Gtk.ApplicationWindow, DialogLaunchUIDelegate, DialogInstallU
+         self.sidebar.connect("selected-rows-changed", self.on_sidebar_changed)
+         # "realize" is order sensitive- must connect after sidebar itself connects the same signal
+         self.sidebar.connect("realize", self.on_sidebar_realize)
++        self.sidebar.add_css_class("navigation-sidebar")
+         self.sidebar_scrolled.set_child(self.sidebar)
+ 
+         # This must wait until the selected-rows-changed signal is connected
+         self.sidebar.initialize_rows()
+ 
+-        self.sidebar_revealer.set_reveal_child(self.side_panel_visible)
+-        self.sidebar_revealer.set_transition_duration(300)
++        self.sidebar_split.set_show_sidebar(self.side_panel_visible)
++        self.sidebar_split.connect("notify::show-sidebar", self._on_sidebar_visibility_changed)
++        # On phones the sidebar overlays the library; on wider windows restore
++        # the saved desktop preference. Do not persist temporary phone toggles.
++        compact = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 650sp"))
++        compact.connect("apply", self._on_compact_layout)
++        compact.connect("unapply", self._on_wide_layout)
++        self.set_size_request(320, 360)
++        self.add_breakpoint(compact)
+ 
+         self.game_bar = None
+         self.revealer_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+@@ -425,7 +433,7 @@ class LutrisWindow(Gtk.ApplicationWindow, DialogLaunchUIDelegate, DialogInstallU
+             search = self.get_game_search()
+             new_search = saved_searches_db.SavedSearch(0, "", str(search))
+             filter_box = SearchFiltersBox(saved_search=new_search, search_entry=self.search_entry)
+-            filter_box.set_size_request(600, -1)
++            filter_box.set_size_request(min(600, max(280, self.get_width() - 24)), -1)
+         except Exception:
+             logger.exception("Error creating SearchFiltersBox")
+             action.set_state(GLib.Variant("b", False))
+@@ -951,54 +959,18 @@ class LutrisWindow(Gtk.ApplicationWindow, DialogLaunchUIDelegate, DialogInstallU
+ 
+     def show_label(self, message):
+         """Display a label in the middle of the UI"""
+-        self.show_overlay(Gtk.Label(label=message, hexpand=True))
++        self.show_overlay(Gtk.Label(label=message, hexpand=True, wrap=True))
+ 
+     def show_splash(self):
+-        # The hints on the side sit next to the sidebar, with a bar alongside its list of services
+-        side_splash = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=100)
+-        side_splash.add_css_class("splash-hints")
+-        side_splash.set_halign(Gtk.Align.START)
+-        side_splash.set_valign(Gtk.Align.START)
+-        add_label = Gtk.Label(label=_("Click the <b>+</b> button to add a game."), use_markup=True, xalign=0.0)
+-        add_label.set_margin_start(14)
+-        add_label.set_margin_top(6)
+-        side_splash.append(add_label)
+-        services_box = Gtk.Box(spacing=13)
+-        services_box.set_size_request(-1, 156)
+-        services_box.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+-        services_box.append(Gtk.Label(label=_("Connect to services."), valign=Gtk.Align.START))
+-        side_splash.append(services_box)
+-
+-        logo = Gtk.Image(file=os.path.join(datapath.get(), "media/logo.svg"), pixel_size=66)
+-        welcome_label = Gtk.Label(label=_("Welcome to\n<b>Lutris</b>"), use_markup=True, xalign=0.0)
+-        welcome_label.add_css_class("splash-title")
+-        welcome_box = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+-        welcome_box.append(logo)
+-        welcome_box.append(welcome_label)
+-        tagline_label = Gtk.Label(label=_("Play all your games in Linux"))
+-        tagline_label.add_css_class("splash-tagline")
+-
+-        center_splash = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=30)
+-        center_splash.set_halign(Gtk.Align.CENTER)
+-        center_splash.set_valign(Gtk.Align.CENTER)
+-        center_splash.append(welcome_box)
+-        center_splash.append(tagline_label)
+-        center_splash.append(
+-            Gtk.Label(
+-                label=_("Add a game or connect to a service\nto begin using Lutris."),
+-                justify=Gtk.Justification.CENTER,
+-            )
++        splash = Adw.StatusPage(
++            icon_name="net.lutris.Lutris",
++            hexpand=True,
++            vexpand=True,
++            title=_("Welcome to Lutris"),
++            description=_("Add a game or connect to a service to begin using Lutris."),
+         )
+-
+-        splash_overlay = Gtk.Overlay()
+-        splash_overlay.set_overflow(Gtk.Overflow.HIDDEN)
+-        splash_overlay.set_hexpand(True)
+-        splash_overlay.set_vexpand(True)
+-        splash_overlay.set_child(Gtk.Box(hexpand=True, vexpand=True))
+-        splash_overlay.add_overlay(side_splash)
+-        splash_overlay.add_overlay(center_splash)
+-        splash_overlay.is_splash = True
+-        self.show_overlay(splash_overlay, Gtk.Align.FILL, Gtk.Align.FILL)
++        splash.is_splash = True
++        self.show_overlay(splash, Gtk.Align.FILL, Gtk.Align.FILL)
+ 
+     def is_showing_splash(self):
+         if self.blank_overlay.get_visible():
+@@ -1365,8 +1337,21 @@ class LutrisWindow(Gtk.ApplicationWindow, DialogLaunchUIDelegate, DialogInstallU
+         """Callback to handle side panel toggle"""
+         action.set_state(value)
+         side_panel_visible = value.get_boolean()
+-        settings.write_setting("side_panel_visible", bool(side_panel_visible))
+-        self.sidebar_revealer.set_reveal_child(side_panel_visible)
++        if not self.sidebar_split.get_collapsed():
++            settings.write_setting("side_panel_visible", side_panel_visible)
++        self.sidebar_split.set_show_sidebar(side_panel_visible)
++
++    def _on_sidebar_visibility_changed(self, split, _pspec):
++        # Also synchronize the menu and F9 action after a swipe or outside click.
++        self.actions["show-side-panel"].set_state(GLib.Variant("b", split.get_show_sidebar()))
++
++    def _on_compact_layout(self, _breakpoint):
++        self.sidebar_split.set_collapsed(True)
++        self.sidebar_split.set_show_sidebar(False)
++
++    def _on_wide_layout(self, _breakpoint):
++        self.sidebar_split.set_collapsed(False)
++        self.sidebar_split.set_show_sidebar(self.side_panel_visible)
+ 
+     def on_sidebar_changed(self, widget):
+         """Handler called when the selected element of the sidebar changes"""
+@@ -1383,6 +1368,8 @@ class LutrisWindow(Gtk.ApplicationWindow, DialogLaunchUIDelegate, DialogInstallU
+         self.set_service(service_name)
+         self._bind_zoom_adjustment()
+         self.redraw_view()
++        if self.sidebar_split.get_collapsed():
++            self.sidebar_split.set_show_sidebar(False)
+ 
+         if row_type != "category" or row_id != ".hidden":
+             self.sidebar.hidden_row.set_visible(False)
+diff --git a/lutris/gui/widgets/game_bar.py b/lutris/gui/widgets/game_bar.py
+index d081fee..ec5457f 100644
+--- a/lutris/gui/widgets/game_bar.py
++++ b/lutris/gui/widgets/game_bar.py
+@@ -83,9 +83,18 @@ class GameBar(Gtk.Box):
+ 
+         game_label = self.get_game_name_label()
+         game_label.set_halign(Gtk.Align.START)
++        self.add_css_class("card")
+         self.append(game_label)
+ 
+-        hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
++        # Flow the metadata and action groups onto additional lines on
++        # portrait displays instead of increasing the window minimum width.
++        hbox = Gtk.FlowBox(
++            selection_mode=Gtk.SelectionMode.NONE,
++            min_children_per_line=1,
++            max_children_per_line=6,
++            row_spacing=6,
++            column_spacing=6,
++        )
+         self.append(hbox)
+ 
+         self.play_button = self.get_play_button(game_actions)
+@@ -206,7 +215,8 @@ class GameBar(Gtk.Box):
+     def get_play_button(self, game_actions):
+         """Return the widget for install/play/stop and game config"""
+         button = Gtk.Button()
+-        button.set_size_request(120, 32)
++        button.set_size_request(120, 40)
++        button.add_css_class("suggested-action")
+         game_buttons = None
+ 
+         if self.game.is_installed:
+@@ -234,7 +244,7 @@ class GameBar(Gtk.Box):
+                     game_buttons = [self.get_locate_installed_game_button(game_actions)]
+ 
+         if game_buttons:
+-            button.set_size_request(84, 32)
++            button.set_size_request(84, 40)
+             box = GameBar.get_popover_box(button, game_buttons)
+             return box
+         return button
+diff --git a/lutris/style_manager.py b/lutris/style_manager.py
+index 9d936df..0bf6d7e 100644
+--- a/lutris/style_manager.py
++++ b/lutris/style_manager.py
+@@ -2,7 +2,10 @@ import glob
+ import os
+ from typing import List, Optional
+ 
+-from gi.repository import Gdk, Gio, GLib, GObject, Gtk
++import gi
++
++gi.require_version("Adw", "1")
++from gi.repository import Adw, Gio, GLib, GObject
+ 
+ from lutris import settings
+ from lutris.util.log import logger
+@@ -47,15 +50,15 @@ class StyleManager(GObject.Object):
+     _dbus_proxy = None
+     _preferred_theme = "default"
+     _system_theme = None
+-    _is_dark = False
+-    _dark_applied = None  # Track what we've actually applied to GTK, None = never applied
++    _is_config_dark = False
+ 
+     def __init__(self):
+         super().__init__()
+ 
+-        self.gtksettings = Gtk.Settings.get_default()
+-        self._theme_provider = None
++        self._adw_style = Adw.StyleManager.get_default()
++        self._adw_style.connect("notify::dark", self._on_dark_changed)
+         self.preferred_theme = settings.read_setting("preferred_theme") or "default"
++        self._update_is_dark()
+ 
+         Gio.DBusProxy.new_for_bus(
+             Gio.BusType.SESSION,
+@@ -167,59 +170,19 @@ class StyleManager(GObject.Object):
+ 
+     @GObject.Property(type=bool, default=False, flags=GObject.ParamFlags.READABLE)
+     def is_dark(self) -> bool:
+-        return self._is_dark
+-
+-    def _apply_dark_theme(self, is_dark: bool) -> None:
+-        """Apply the dark/light theme to GTK.
+-
+-        Loads the full Adwaita light or dark theme CSS at USER priority,
+-        which overrides the default theme provider and the portal's
+-        color-scheme preference.
+-        """
+-        if self._dark_applied == is_dark:
+-            return
+-
+-        display = Gdk.Display.get_default()
+-        if not display:
+-            return  # Display not ready; _dark_applied stays None so we retry later
+-
+-        self._dark_applied = is_dark
+-
+-        # Remove previous theme override
+-        if self._theme_provider:
+-            Gtk.StyleContext.remove_provider_for_display(display, self._theme_provider)  # type: ignore[attr-defined]
+-            self._theme_provider = None
+-
+-        # Load the complete theme variant at USER priority
+-        theme = self.gtksettings.get_property("gtk-theme-name") or "Adwaita"
+-        base = theme[:-5] if theme.endswith("-dark") else theme
+-        variant = "dark" if is_dark else None
++        return self._adw_style.get_dark()
+ 
+-        if variant and _theme_lacks_variant(base, variant):
+-            # GTK would quietly load its built-in theme instead, and mix that with
+-            # the user's theme; better to leave the theme as it is.
+-            logger.debug("Theme '%s' has no '%s' variant; not overriding it", base, variant)
+-            return
+-
+-        self._theme_provider = Gtk.CssProvider()
+-        self._theme_provider.load_named(base, variant)
+-        Gtk.StyleContext.add_provider_for_display(display, self._theme_provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)  # type: ignore[attr-defined]
+-        logger.debug("Loaded theme '%s' variant=%s", base, variant)
++    def _on_dark_changed(self, _manager, _pspec):
++        self.notify("is-dark")
+ 
+     def _update_is_dark(self) -> None:
+-        if self.is_dark_by_default:
+-            is_dark = self.preferred_theme != "light"
+-        else:
+-            is_dark = self.preferred_theme == "dark"
+-
+-        # Always apply theme to GTK (handles startup where _is_dark == is_dark == False)
+-        self._apply_dark_theme(is_dark)
+-
+-        if self._is_dark == is_dark:
+-            return
+-
+-        self._is_dark = is_dark
+-        self.notify("is-dark")
++        # Let libadwaita apply its own stylesheet and follow the system
++        # color scheme. Keep the existing Lutris light/dark preference.
++        scheme = {
++            "light": Adw.ColorScheme.FORCE_LIGHT,
++            "dark": Adw.ColorScheme.FORCE_DARK,
++        }.get(self.preferred_theme, Adw.ColorScheme.PREFER_DARK)
++        self._adw_style.set_color_scheme(scheme)
+ 
+     @property
+     def is_dark_by_default(self):
+diff --git a/share/lutris/ui/lutris-window.ui b/share/lutris/ui/lutris-window.ui
+index 10f32ab..f260a5c 100644
+--- a/share/lutris/ui/lutris-window.ui
++++ b/share/lutris/ui/lutris-window.ui
+@@ -7,48 +7,153 @@
+     <property name="step-increment">1</property>
+     <property name="page-increment">1</property>
+   </object>
+-  <template class="LutrisWindow" parent="GtkApplicationWindow">
++  <template class="LutrisWindow" parent="AdwApplicationWindow">
+     <property name="title" translatable="yes">Lutris</property>
+     <property name="icon-name">net.lutris.Lutris</property>
+     <signal name="hide" handler="on_hide" swapped="no"/>
+     <signal name="show" handler="on_show" swapped="no"/>
+-    <child>
+-      <object class="GtkStack">
+-        <child>
+-          <object class="GtkBox" id="main_box">
+-            <child>
+-              <object class="GtkRevealer" id="sidebar_revealer">
+-                <property name="hexpand">False</property>
+-                <property name="transition-type">slide-right</property>
++    <property name="content">
++      <object class="AdwToolbarView">
++        <child type="top">
++          <object class="AdwHeaderBar" id="header_bar">
++            <child type="start">
++              <object class="GtkBox" id="left_header_box">
++                <property name="spacing">6</property>
++                <child>
++                  <object class="GtkToggleButton" id="sidebar_button">
++                    <property name="icon-name">sidebar-show-symbolic</property>
++                    <property name="tooltip-text" translatable="yes">Show Side Panel</property>
++                    <property name="action-name">win.show-side-panel</property>
++                  </object>
++                </child>
++                <child>
++                  <object class="GtkButton" id="add_game_button">
++                    <property name="tooltip-text" translatable="yes">Add Game</property>
++                    <property name="action-name">win.add-game</property>
++                    <property name="icon-name">list-add-symbolic</property>
++                  </object>
++                </child>
++              </object>
++            </child>
++            <child type="end">
++              <object class="GtkBox" id="right_header_box">
++                <property name="spacing">6</property>
+                 <child>
+-                  <object class="GtkBox" id="sidebar_box">
+-                    <property name="orientation">vertical</property>
++                  <object class="GtkBox">
+                     <child>
+-                      <object class="GtkScrolledWindow" id="sidebar_scrolled">
+-                        <property name="hscrollbar-policy">never</property>
+-                        <property name="vexpand">True</property>
++                      <object class="GtkButton" id="viewtype_button">
++                        <property name="tooltip-text" translatable="yes">Toggle View</property>
++                        <property name="action-name">win.toggle-viewtype</property>
+                         <child>
+-                          <placeholder/>
++                          <object class="GtkImage" id="viewtype_icon">
++                            <property name="icon-name">view-list-symbolic</property>
++                          </object>
+                         </child>
+-                        <style>
+-                          <class name="sidebar"/>
+-                        </style>
+                       </object>
+                     </child>
+                     <child>
+-                      <object class="GtkRevealer" id="download_revealer">
+-                        <property name="transition-type">slide-up</property>
+-                        <property name="transition-duration">300</property>
+-                        <child>
+-                          <placeholder/>
+-                        </child>
++                      <object class="GtkMenuButton" id="viewoptions_menubutton">
++                        <property name="tooltip-text" translatable="yes">View Options</property>
++                        <property name="popover">view_adjust_menu</property>
++                        <property name="icon-name">pan-down-symbolic</property>
+                       </object>
+                     </child>
++                    <style>
++                      <class name="linked"/>
++                    </style>
++                  </object>
++                </child>
++                <child>
++                  <object class="GtkMenuButton" id="mainoptions_menubutton">
++                    <property name="popover">view_menu_widget</property>
++                    <property name="icon-name">open-menu-symbolic</property>
+                   </object>
+                 </child>
+               </object>
+             </child>
++            <property name="title-widget">
++              <object class="AdwWindowTitle">
++                <property name="title" translatable="yes">Lutris</property>
++              </object>
++            </property>
++          </object>
++        </child>
++        <child type="top">
++          <object class="GtkBox" id="search_box">
++            <property name="margin-bottom">6</property>
++            <property name="margin-top">6</property>
++            <property name="margin-end">6</property>
++            <property name="margin-start">6</property>
++            <property name="hexpand">True</property>
+             <child>
++              <object class="GtkSearchEntry" id="search_entry">
++                <property name="tooltip-markup" translatable="yes">Enter the name of a game to search for, or use search terms:
++
++&lt;b&gt;installed:&lt;/b&gt;&lt;i&gt;true&lt;/i&gt;			Only installed games.
++&lt;b&gt;hidden:&lt;/b&gt;&lt;i&gt;true&lt;/i&gt;			Only hidden games.
++&lt;b&gt;favorite:&lt;/b&gt;&lt;i&gt;true&lt;/i&gt;			Only favorite games.
++&lt;b&gt;categorized:&lt;/b&gt;&lt;i&gt;true&lt;/i&gt;		Only games in a category.
++&lt;b&gt;category:&lt;/b&gt;&lt;i&gt;x&lt;/i&gt;			Only games in category &lt;i&gt;x&lt;/i&gt;.
++&lt;b&gt;source:&lt;/b&gt;&lt;i&gt;steam&lt;/i&gt;			Only Steam games
++&lt;b&gt;runner:&lt;/b&gt;&lt;i&gt;wine&lt;/i&gt;			Only Wine games
++&lt;b&gt;platform:&lt;/b&gt;&lt;i&gt;windows&lt;/i&gt;	Only Windows games
++&lt;b&gt;playtime:&lt;/b&gt;&lt;i&gt;&amp;gt;2 hours&lt;/i&gt;	Only games played for more than 2 hours.
++&lt;b&gt;lastplayed:&lt;/b&gt;&lt;i&gt;&amp;lt;2 days&lt;/i&gt;	Only games played in the last 2 days.
++&lt;b&gt;directory:&lt;/b&gt;&lt;i&gt;game/dir&lt;/i&gt;	Only games at the path.</property>
++                <property name="valign">center</property>
++                <property name="hexpand">True</property>
++                <property name="width-chars">1</property>
++                <property name="max-width-chars">90</property>
++                <property name="placeholder-text" translatable="yes">Search games</property>
++                <signal name="search-changed" handler="on_search_entry_changed" swapped="no"/>
++              </object>
++            </child>
++            <child>
++              <object class="GtkToggleButton" id="search_filters_button">
++                <property name="action-name">win.open-search-filters</property>
++                <child>
++                  <object class="GtkImage">
++                  </object>
++                </child>
++              </object>
++            </child>
++            <style>
++              <class name="linked"/>
++            </style>
++          </object>
++        </child>
++        <property name="content">
++          <object class="AdwOverlaySplitView" id="sidebar_split">
++            <property name="min-sidebar-width">220</property>
++            <property name="max-sidebar-width">300</property>
++            <property name="sidebar-width-fraction">0.3</property>
++            <child type="sidebar">
++              <object class="GtkBox" id="sidebar_box">
++                <property name="orientation">vertical</property>
++                <child>
++                  <object class="GtkScrolledWindow" id="sidebar_scrolled">
++                    <property name="hscrollbar-policy">never</property>
++                    <property name="vexpand">True</property>
++                    <child>
++                      <placeholder/>
++                    </child>
++                    <style>
++                      <class name="sidebar"/>
++                    </style>
++                  </object>
++                </child>
++                <child>
++                  <object class="GtkRevealer" id="download_revealer">
++                    <property name="transition-type">slide-up</property>
++                    <property name="transition-duration">300</property>
++                    <child>
++                      <placeholder/>
++                    </child>
++                  </object>
++                </child>
++              </object>
++            </child>
++            <child type="content">
+               <object class="GtkBox" id="game_view_box">
+                 <property name="hexpand">True</property>
+                 <property name="orientation">vertical</property>
+@@ -60,6 +165,8 @@
+                         <property name="spacing">6</property>
+                         <child>
+                           <object class="GtkLabel" id="lutris_log_in_label">
++                            <property name="max-width-chars">30</property>
++                            <property name="wrap">True</property>
+                             <property name="label" translatable="yes">&lt;a href=""&gt;Login&lt;/a&gt; to Lutris to sync your game library</property>
+                             <property name="use-markup">True</property>
+                             <property name="hexpand">True</property>
+@@ -90,6 +197,8 @@
+                         <property name="spacing">6</property>
+                         <child>
+                           <object class="GtkLabel" id="version_notification_label">
++                            <property name="max-width-chars">30</property>
++                            <property name="wrap">True</property>
+                             <property name="label" translatable="yes">Lutris %s is no longer supported. &lt;a href="https://lutris.net/downloads/"&gt;Download %s here!&lt;/a&gt;</property>
+                             <property name="use-markup">True</property>
+                           </object>
+@@ -152,108 +261,10 @@
+               </object>
+             </child>
+           </object>
+-        </child>
+-      </object>
+-    </child>
+-    <child type="titlebar">
+-      <object class="GtkHeaderBar" id="header_bar">
+-        <property name="title-widget">
+-          <object class="GtkBox" id="search_box">
+-            <child>
+-              <object class="GtkSearchEntry" id="search_entry">
+-                <property name="tooltip-markup" translatable="yes">Enter the name of a game to search for, or use search terms:
+-
+-&lt;b&gt;installed:&lt;/b&gt;&lt;i&gt;true&lt;/i&gt;			Only installed games.
+-&lt;b&gt;hidden:&lt;/b&gt;&lt;i&gt;true&lt;/i&gt;			Only hidden games.
+-&lt;b&gt;favorite:&lt;/b&gt;&lt;i&gt;true&lt;/i&gt;			Only favorite games.
+-&lt;b&gt;categorized:&lt;/b&gt;&lt;i&gt;true&lt;/i&gt;		Only games in a category.
+-&lt;b&gt;category:&lt;/b&gt;&lt;i&gt;x&lt;/i&gt;			Only games in category &lt;i&gt;x&lt;/i&gt;.
+-&lt;b&gt;source:&lt;/b&gt;&lt;i&gt;steam&lt;/i&gt;			Only Steam games
+-&lt;b&gt;runner:&lt;/b&gt;&lt;i&gt;wine&lt;/i&gt;			Only Wine games
+-&lt;b&gt;platform:&lt;/b&gt;&lt;i&gt;windows&lt;/i&gt;	Only Windows games
+-&lt;b&gt;playtime:&lt;/b&gt;&lt;i&gt;&amp;gt;2 hours&lt;/i&gt;	Only games played for more than 2 hours.
+-&lt;b&gt;lastplayed:&lt;/b&gt;&lt;i&gt;&amp;lt;2 days&lt;/i&gt;	Only games played in the last 2 days.
+-&lt;b&gt;directory:&lt;/b&gt;&lt;i&gt;game/dir&lt;/i&gt;	Only games at the path.</property>
+-                <property name="valign">center</property>
+-                <property name="hexpand">True</property>
+-                <property name="width-chars">30</property>
+-                <property name="max-width-chars">90</property>
+-                <property name="placeholder-text" translatable="yes">Search games</property>
+-                <signal name="search-changed" handler="on_search_entry_changed" swapped="no"/>
+-              </object>
+-            </child>
+-            <child>
+-              <object class="GtkToggleButton" id="search_filters_button">
+-                <property name="action-name">win.open-search-filters</property>
+-                <child>
+-                  <object class="GtkImage">
+-                  </object>
+-                </child>
+-              </object>
+-            </child>
+-            <style>
+-              <class name="linked"/>
+-            </style>
+-          </object>
+         </property>
+-        <child>
+-          <object class="GtkBox" id="left_header_box">
+-            <property name="spacing">6</property>
+-            <child>
+-              <object class="GtkButton" id="add_game_button">
+-                <property name="tooltip-text" translatable="yes">Add Game</property>
+-                <property name="action-name">win.add-game</property>
+-                <property name="icon-name">list-add-symbolic</property>
+-              </object>
+-            </child>
+-          </object>
+-        </child>
+-        <child type="end">
+-          <object class="GtkBox" id="right_header_box">
+-            <property name="spacing">6</property>
+-            <child>
+-              <object class="GtkBox">
+-                <child>
+-                  <object class="GtkButton" id="viewtype_button">
+-                    <property name="tooltip-text" translatable="yes">Toggle View</property>
+-                    <property name="action-name">win.toggle-viewtype</property>
+-                    <child>
+-                      <object class="GtkImage" id="viewtype_icon">
+-                        <property name="icon-name">view-list-symbolic</property>
+-                      </object>
+-                    </child>
+-                  </object>
+-                </child>
+-                <child>
+-                  <object class="GtkMenuButton" id="viewoptions_menubutton">
+-                    <property name="tooltip-text" translatable="yes">View Options</property>
+-                    <property name="popover">view_adjust_menu</property>
+-                    <property name="icon-name">pan-down-symbolic</property>
+-                  </object>
+-                </child>
+-                <style>
+-                  <class name="linked"/>
+-                </style>
+-              </object>
+-            </child>
+-            <child>
+-              <object class="GtkMenuButton" id="mainoptions_menubutton">
+-                <property name="popover">view_menu_widget</property>
+-                <property name="icon-name">open-menu-symbolic</property>
+-              </object>
+-            </child>
+-          </object>
+-        </child>
+       </object>
+-    </child>
++    </property>
+   </template>
+-  <object class="GtkSizeGroup" id="size1">
+-    <property name="mode">both</property>
+-    <widgets>
+-      <widget name="left_header_box"/>
+-      <widget name="right_header_box"/>
+-    </widgets>
+-  </object>
+   <object class="GtkPopover" id="view_adjust_menu">
+     <child>
+       <object class="GtkBox">
+diff --git a/share/lutris/ui/lutris.css b/share/lutris/ui/lutris.css
+index 8f11fff..b157dc5 100644
+--- a/share/lutris/ui/lutris.css
++++ b/share/lutris/ui/lutris.css
+@@ -54,13 +54,13 @@ button.sidebar-btn {
+ }
+ 
+ .info-frame {
+-  color: @theme_fg_color;
+-  background-color: @theme_bg_color;
++  color: @window_fg_color;
++  background-color: @window_bg_color;
+ }
+ 
+ .notes-frame {
+   border-radius: 5px;
+-  background-color: @theme_base_color;
++  background-color: @view_bg_color;
+ }
+ 
+ .notes-frame text {
+@@ -204,3 +204,12 @@ popover button.popover-menu-button {
+   transform-origin: center center;
+ }
+ 
++
++/* Touch targets in the library sidebar and game controls. */
++.navigation-sidebar button.sidebar-btn {
++  min-width: 32px;
++  min-height: 32px;
++}
++.lutris-game-grid > child {
++  border-radius: 12px;
++}
