@@ -12,23 +12,54 @@ case "$pad_display" in gamescope-*) ;; *)
 esac
 mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/gamescope"
 log="${XDG_STATE_HOME:-$HOME/.local/state}/gamescope/gamepad.log"
-if [ "${GAMESCOPE_GAMEPAD_PREVIEW:-0}" = 1 ]; then
-    WAYLAND_DISPLAY="$pad_display" gamescope-gamepad --preview --hidden >"$log" 2>&1 &
-else
-    WAYLAND_DISPLAY="$pad_display" gamescope-gamepad --hidden >"$log" 2>&1 &
-fi
-pad=$!
+wrapper=$$
+watcher=
 child=
 cleanup() {
-    kill "$pad" 2>/dev/null || true
-    wait "$pad" 2>/dev/null || true
+    if [ -n "$watcher" ]; then
+        kill "$watcher" 2>/dev/null || true
+        wait "$watcher" 2>/dev/null || true
+    fi
 }
 terminate() {
     if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; fi
     exit 143
 }
+exit_session() {
+    trap '' USR1
+    echo 'gamescope-gamepad-run: exit session requested' >&2
+    if [ -n "$child" ]; then kill -TERM "$child" 2>/dev/null || true; fi
+    # The primary child (this wrapper) exits, allowing Gamescope's own
+    # gamescopereaper to terminate any remaining descendants and shut down.
+    exit 0
+}
+watch_overlay() {
+    # Only the explicit hold-to-exit status may end the session. Ordinary
+    # overlay errors/disconnects must not terminate the game.
+    trap - EXIT USR1
+    pad=
+    stop_overlay() {
+        if [ -n "$pad" ]; then
+            kill "$pad" 2>/dev/null || true
+            wait "$pad" 2>/dev/null || true
+        fi
+        exit 0
+    }
+    trap stop_overlay TERM INT HUP
+    if [ "${GAMESCOPE_GAMEPAD_PREVIEW:-0}" = 1 ]; then
+        WAYLAND_DISPLAY="$pad_display" gamescope-gamepad --preview --hidden --exit-session >"$log" 2>&1 &
+    else
+        WAYLAND_DISPLAY="$pad_display" gamescope-gamepad --hidden --exit-session >"$log" 2>&1 &
+    fi
+    pad=$!
+    if wait "$pad"; then result=0; else result=$?; fi
+    pad=
+    if [ "$result" -eq 42 ]; then kill -USR1 "$wrapper" 2>/dev/null || true; fi
+}
 trap cleanup EXIT
 trap terminate TERM INT HUP
+trap exit_session USR1
+watch_overlay & watcher=$!
 "$@" & child=$!
 set +e
 wait "$child"; result=$?

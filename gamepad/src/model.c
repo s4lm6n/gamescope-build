@@ -12,6 +12,7 @@ void pad_layout(struct pad *p, int w, int h) {
     double mid = w / 2.0;
 #define P(id,x,y,bw,bh,c,txt) put(p,id,x,y,bw,bh,c,txt,s)
     P(C_HIDE,mid,30*s,128,44,false,"HIDE");
+    P(C_EXIT,mid+158*s,30*s,156,44,false,"HOLD EXIT");
     P(C_LB,70*s,55*s,112,50,false,"LB");
     P(C_LT,190*s,55*s,112,50,false,"LT");
     P(C_RT,w-190*s,55*s,112,50,false,"RT");
@@ -31,7 +32,10 @@ void pad_layout(struct pad *p, int w, int h) {
 #undef P
     pad_cancel(p);
 }
-bool pad_visible(const struct pad *p, enum control_id id) { return id == C_HIDE || !p->hidden; }
+bool pad_visible(const struct pad *p, enum control_id id) {
+    if(id==C_EXIT) return p->exit_enabled && !p->hidden;
+    return id==C_HIDE || !p->hidden;
+}
 static bool hit(const struct control *c, double x, double y) {
     double dx = (x-c->x)/(c->w/2), dy = (y-c->y)/(c->h/2);
     return c->circle ? dx*dx+dy*dy <= 1.0 : fabs(dx)<=1.0 && fabs(dy)<=1.0;
@@ -41,24 +45,38 @@ static struct finger *find(struct pad *p, int32_t id) {
         if (p->fingers[i].active && p->fingers[i].id==id) return &p->fingers[i];
     return NULL;
 }
-bool pad_down(struct pad *p, int32_t id, double x, double y) {
+bool pad_down(struct pad *p, int32_t id, double x, double y, uint64_t now_ms) {
     pad_up(p,id);
     for (int i=0;i<C_COUNT;i++) {
         if (!pad_visible(p,i) || !hit(&p->controls[i],x,y)) continue;
         if (i==C_HIDE) { p->hidden=!p->hidden; pad_cancel(p); return true; }
+        if (i==C_EXIT && p->exit_holding) return true;
         for (unsigned j=0;j<sizeof p->fingers/sizeof p->fingers[0];j++) {
             if (p->fingers[j].active) continue;
-            p->fingers[j]=(struct finger){true,id,i,x,y}; return true;
+            p->fingers[j]=(struct finger){true,id,i,x,y};
+            if(i==C_EXIT) { p->exit_holding=true; p->exit_id=id; p->exit_started_ms=now_ms; }
+            return true;
         }
         break;
     }
     return false;
 }
 void pad_motion(struct pad *p, int32_t id, double x, double y) {
-    struct finger *f=find(p,id); if(f) { f->x=x; f->y=y; }
+    struct finger *f=find(p,id);
+    if(f) {
+        if(f->control==C_EXIT && !hit(&p->controls[C_EXIT],x,y)) { pad_up(p,id); return; }
+        f->x=x; f->y=y;
+    }
 }
-void pad_up(struct pad *p, int32_t id) { struct finger *f=find(p,id); if(f) f->active=false; }
-void pad_cancel(struct pad *p) { memset(p->fingers,0,sizeof p->fingers); }
+void pad_up(struct pad *p, int32_t id) {
+    struct finger *f=find(p,id); if(f) f->active=false;
+    if(p->exit_holding && p->exit_id==id) p->exit_holding=false;
+}
+void pad_cancel(struct pad *p) { memset(p->fingers,0,sizeof p->fingers); p->exit_holding=false; }
+uint64_t pad_exit_elapsed(const struct pad *p, uint64_t now_ms) {
+    if(!p->exit_holding || !pad_visible(p,C_EXIT) || now_ms<p->exit_started_ms) return 0;
+    return now_ms-p->exit_started_ms;
+}
 bool pad_active(const struct pad *p, enum control_id id) {
     for (unsigned i=0;i<sizeof p->fingers/sizeof p->fingers[0];i++)
         if(p->fingers[i].active && p->fingers[i].control==id) return true;

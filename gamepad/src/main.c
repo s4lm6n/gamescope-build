@@ -15,9 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.1.1"
+#define VERSION "0.1.2"
 #define PI 3.14159265358979323846
 struct app;
 struct buffer { struct app *app; struct wl_buffer *wl; void *data; size_t bytes; int width,height,stride; bool busy; };
@@ -36,12 +37,27 @@ struct app {
     struct libevdev_uinput *uinput;
     struct buffer buffers[3];
     uint32_t seat_name;
-    bool running, configured, dirty, region_dirty, preview, failed;
+    unsigned exit_countdown;
+    bool running, configured, dirty, region_dirty, preview, failed, exit_requested;
 };
 static volatile sig_atomic_t stopping;
 static void stop(int sig) { (void)sig; stopping=1; }
 static void render(struct app *a);
 static void fail(struct app *a,const char *what) { fprintf(stderr,"gamescope-gamepad: %s\n",what); a->failed=true; a->running=false; }
+static uint64_t monotonic_ms(void) {
+    struct timespec ts;
+    if(clock_gettime(CLOCK_MONOTONIC,&ts)<0) return 0;
+    return (uint64_t)ts.tv_sec*1000+ts.tv_nsec/1000000;
+}
+static void update_exit(struct app *a) {
+    uint64_t elapsed=pad_exit_elapsed(&a->pad,monotonic_ms());
+    if(a->pad.exit_holding && elapsed>=PAD_EXIT_HOLD_MS) {
+        fprintf(stderr,"gamescope-gamepad: exit session requested\n");
+        a->exit_requested=true; a->running=false; return;
+    }
+    unsigned seconds=a->pad.exit_holding ? (PAD_EXIT_HOLD_MS-elapsed+999)/1000 : 0;
+    if(a->exit_countdown!=seconds) { a->exit_countdown=seconds; a->dirty=true; }
+}
 
 static const unsigned buttons[B_COUNT]={BTN_SOUTH,BTN_EAST,BTN_WEST,BTN_NORTH,BTN_TL,BTN_TR,BTN_SELECT,BTN_START,BTN_MODE,BTN_THUMBL,BTN_THUMBR};
 static const unsigned axes[AX_COUNT]={ABS_X,ABS_Y,ABS_RX,ABS_RY,ABS_Z,ABS_RZ,ABS_HAT0X,ABS_HAT0Y};
@@ -129,7 +145,8 @@ static void label(cairo_t *cr,double x,double y,double size,const char *s) {
 static void draw_control(struct app *a,cairo_t *cr,enum control_id id,double scale) {
     const struct control *c=&a->pad.controls[id]; bool held=pad_active(&a->pad,id);
     cairo_new_path(cr); shape(cr,c);
-    if(held) cairo_set_source_rgba(cr,0.12,0.60,0.88,0.76);
+    if(id==C_EXIT) cairo_set_source_rgba(cr,held?0.65:0.32,0.09,0.12,held?0.90:0.65);
+    else if(held) cairo_set_source_rgba(cr,0.12,0.60,0.88,0.76);
     else cairo_set_source_rgba(cr,0.045,0.06,0.085,0.55);
     cairo_fill_preserve(cr); cairo_set_source_rgba(cr,0.84,0.91,1,held?0.95:0.48);
     cairo_set_line_width(cr,2*scale); cairo_stroke(cr);
@@ -145,7 +162,12 @@ static void draw_control(struct app *a,cairo_t *cr,enum control_id id,double sca
         cairo_arc(cr,c->x,c->y,4*scale,0,2*PI); cairo_set_source_rgba(cr,1,1,1,0.7); cairo_fill(cr);
     } else {
         const char *s=id==C_HIDE ? (a->pad.hidden?"GAMEPAD":"HIDE") : c->label;
-        double fs=(id==C_GUIDE?11: (id==C_HIDE||id==C_BACK||id==C_START?15:21))*scale;
+        char countdown[24];
+        if(id==C_EXIT && held) {
+            unsigned seconds=a->exit_countdown ? a->exit_countdown : 3;
+            snprintf(countdown,sizeof countdown,"EXIT %us",seconds); s=countdown;
+        }
+        double fs=(id==C_GUIDE?11: (id==C_HIDE||id==C_EXIT||id==C_BACK||id==C_START?15:21))*scale;
         label(cr,c->x,c->y,fs,s);
     }
 }
@@ -186,7 +208,7 @@ static void render(struct app *a) {
 static void touch_down(void *data,struct wl_touch *t,uint32_t serial,uint32_t time,struct wl_surface *surface,int32_t id,wl_fixed_t x,wl_fixed_t y) {
     (void)t;(void)serial;(void)time; struct app *a=data;
     bool hidden=a->pad.hidden;
-    if(surface==a->surface) pad_down(&a->pad,id,wl_fixed_to_double(x),wl_fixed_to_double(y));
+    if(surface==a->surface) pad_down(&a->pad,id,wl_fixed_to_double(x),wl_fixed_to_double(y),monotonic_ms());
     if(hidden!=a->pad.hidden) a->region_dirty=true;
     a->dirty=true;
     /* Send button transitions on each event, even for a tap within one frame. */
@@ -196,7 +218,9 @@ static void touch_up(void *data,struct wl_touch *t,uint32_t serial,uint32_t time
     (void)t;(void)serial;(void)time; struct app *a=data; pad_up(&a->pad,id); a->dirty=true; sync_pad(a);
 }
 static void touch_motion(void *data,struct wl_touch *t,uint32_t time,int32_t id,wl_fixed_t x,wl_fixed_t y) {
-    (void)t;(void)time; struct app *a=data; pad_motion(&a->pad,id,wl_fixed_to_double(x),wl_fixed_to_double(y)); sync_pad(a);
+    (void)t;(void)time; struct app *a=data; bool holding=a->pad.exit_holding;
+    pad_motion(&a->pad,id,wl_fixed_to_double(x),wl_fixed_to_double(y)); sync_pad(a);
+    if(holding!=a->pad.exit_holding) a->dirty=true;
 }
 static void touch_frame(void *data,struct wl_touch *t) { (void)t; render(data); }
 static void touch_cancel(void *data,struct wl_touch *t) { (void)t; struct app *a=data; pad_cancel(&a->pad); a->dirty=true; sync_pad(a); render(a); }
@@ -255,6 +279,7 @@ static void event_loop(struct app *a) {
         if(r<0 && errno!=EINTR) { fail(a,"poll failed"); return; }
         if(r>0 && (p.revents&(POLLERR|POLLHUP|POLLNVAL))) { fail(a,"Wayland connection closed"); return; }
         if(wl_display_dispatch_pending(a->display)<0) { fail(a,"Wayland dispatch failed"); return; }
+        if(a->running && !stopping) update_exit(a);
         render(a);
     }
 }
@@ -280,8 +305,9 @@ int main(int argc,char **argv) {
     for(int i=1;i<argc;i++) {
         if(!strcmp(argv[i],"--hidden")) a.pad.hidden=true;
         else if(!strcmp(argv[i],"--preview")) a.preview=true;
+        else if(!strcmp(argv[i],"--exit-session")) a.pad.exit_enabled=true;
         else if(!strcmp(argv[i],"--version")) { puts(VERSION); return 0; }
-        else if(!strcmp(argv[i],"--help")) { puts("Usage: gamescope-gamepad [--hidden] [--preview]\n  --hidden   begin with only the GAMEPAD toggle\n  --preview  draw and test touch without creating /dev/uinput device\nRequires Gamescope Wayland layer-shell and touch passthrough mode 4."); return 0; }
+        else if(!strcmp(argv[i],"--help")) { puts("Usage: gamescope-gamepad [--hidden] [--preview] [--exit-session]\n  --hidden        begin with only the GAMEPAD toggle\n  --preview       draw and test touch without creating /dev/uinput device\n  --exit-session  show a hold-to-exit button (exit status 42) for the launcher\nRequires Gamescope Wayland layer-shell and touch passthrough mode 4."); return 0; }
         else { fprintf(stderr,"Unknown option: %s\n",argv[i]); return 2; }
     }
     struct sigaction sa={.sa_handler=stop}; sigemptyset(&sa.sa_mask); sigaction(SIGINT,&sa,NULL); sigaction(SIGTERM,&sa,NULL);
@@ -301,5 +327,5 @@ int main(int argc,char **argv) {
     zwlr_layer_surface_v1_set_keyboard_interactivity(a.layer,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
     wl_surface_commit(a.surface); event_loop(&a);
 done:
-    a.running=false; cleanup(&a); return a.failed?1:0;
+    a.running=false; cleanup(&a); return a.failed?1:(a.exit_requested?PAD_EXIT_STATUS:0);
 }

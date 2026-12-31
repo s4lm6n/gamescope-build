@@ -1,3 +1,9 @@
+gamescope-gamepad (0.1.2) unstable; urgency=medium
+
+  * Add a three-second hold-to-exit control for the primary game launcher.
+
+ -- Gamescope Build <builder@localhost.invalid>  Fri, 01 Jan 2027 03:00:00 +0530
+
 gamescope-gamepad (0.1.1) unstable; urgency=medium
 
   * Retire released SHM buffers to avoid stale Gamescope overlay textures.

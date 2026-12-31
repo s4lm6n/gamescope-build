@@ -15,7 +15,7 @@ Start Gamescope with `--default-touch-mode 4`. The wrapper uses `GAMESCOPE_WAYLA
   gamescope-gamepad-run "$HOME/.local/share/Steam/steamrtarm64/steam" -gamepadui
 ```
 
-The wrapper starts with only the GAMEPAD toggle visible. Tap it to show the controls. It logs to `~/.local/state/gamescope/gamepad.log` and terminates the overlay when its game command exits. To test just the UI first without requiring access to uinput, set `GAMESCOPE_GAMEPAD_PREVIEW=1` in the launcher environment. Preview shows touch feedback but cannot send controller events.
+The wrapper starts with only the GAMEPAD toggle visible. Tap it to show the controls. Hold the red HOLD EXIT button for three seconds to exit the session; releasing or sliding off the button early cancels. The wrapper terminates its own game command and exits so that Gamescope's built-in reaper can clean up its descendants. Ordinary overlay failures do not end the session. It logs to `~/.local/state/gamescope/gamepad.log` and terminates the overlay when its game command exits. To test just the UI first without requiring access to uinput, set `GAMESCOPE_GAMEPAD_PREVIEW=1` in the launcher environment. Preview shows touch feedback but cannot send controller events.
 
 ## Device permissions
 
@@ -23,6 +23,6 @@ The package does not change udev permissions, load a kernel module, change your 
 
 ## Build
 
-The `Build touch gamepad (ARM64)` workflow builds Debian Sid packages separately from Gamescope itself. `make check` runs pure model tests for simultaneous presses, shared button ownership, analog clamping, triggers, D-pad, hide/cancel and resize. Runtime Wayland integration and Steam gamepad detection need hardware validation.
+The `Build touch gamepad (ARM64)` workflow builds Debian Sid packages separately from Gamescope itself. `make check` runs model tests for simultaneous presses, shared button ownership, analog clamping, triggers, D-pad, hide/cancel, resize and the exit hold. It also exercises launcher exit, ordinary game exit and overlay failure isolation using mock processes. Runtime Wayland integration and session shutdown still need hardware validation.
 
 Protocol XML is the MIT-style licensed wlroots layer-shell protocol as vendored in Valve Gamescope commit 7b1e43e0d713; xdg-shell bindings are generated from the system wayland-protocols package.

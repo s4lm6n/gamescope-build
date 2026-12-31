@@ -24,6 +24,7 @@ build/model-test: tests/model-test.c src/model.c src/model.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Isrc src/model.c tests/model-test.c $(LDFLAGS) -lm -o $@
 check test: build/model-test
 	./build/model-test
+	sh tests/launcher-test.sh
 install: all
 	install -D -m755 build/gamescope-gamepad $(DESTDIR)$(BINDIR)/gamescope-gamepad
 	install -D -m755 scripts/gamescope-gamepad-run $(DESTDIR)$(BINDIR)/gamescope-gamepad-run
