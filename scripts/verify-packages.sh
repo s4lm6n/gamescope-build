@@ -18,8 +18,34 @@ done
 sha256sum -c SHA256SUMS
 
 # Test coexistence against the Sid distribution package in CI only.
-apt-get install -y --no-install-recommends gamescope
+if apt-cache policy gamescope | grep -Eq 'Candidate: [^ (]'; then
+    apt-get install -y --no-install-recommends gamescope
+    echo 'Coexistence test: Debian Sid gamescope package'
+else
+    # Sid can temporarily lack gamescope on ARM64. Test ownership conflicts
+    # with a fixture at the same public paths, not a real runtime package.
+    echo 'Coexistence test: package-layout fixture (Sid gamescope unavailable)'
+    fixture=$(mktemp -d)
+    mkdir -p "$fixture/DEBIAN" "$fixture/usr/games" "$fixture/usr/share/vulkan/implicit_layer.d"
+    cat > "$fixture/DEBIAN/control" <<'CONTROL'
+Package: gamescope
+Version: 0~ci-layout-fixture
+Architecture: arm64
+Maintainer: CI <builder@localhost>
+Description: CI-only fixture for Gamescope package ownership test
+CONTROL
+    printf '#!/bin/sh\nexit 0\n' > "$fixture/usr/games/gamescope"
+    chmod 0755 "$fixture/usr/games/gamescope"
+    printf '{}' > "$fixture/usr/share/vulkan/implicit_layer.d/VkLayer_FROG_gamescope_wsi.aarch64.json"
+    dpkg-deb --root-owner-group --build "$fixture" "$fixture.deb"
+    dpkg -i "$fixture.deb"
+    rm -rf "$fixture" "$fixture.deb"
+fi
 sha256sum /usr/games/gamescope > distro-gamescope.sha256
+global_manifest=/usr/share/vulkan/implicit_layer.d/VkLayer_FROG_gamescope_wsi.aarch64.json
+if [[ -f "$global_manifest" ]]; then
+    sha256sum "$global_manifest" >> distro-gamescope.sha256
+fi
 # Deliberately install one at a time, without pulling in the other local packages.
 apt-get install -y --no-install-recommends "./${main[0]}"
 file /opt/gamescope-upstream/bin/gamescope | grep -E 'ARM aarch64|aarch64'
