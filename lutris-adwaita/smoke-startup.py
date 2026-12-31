@@ -1,4 +1,13 @@
 """Exercise the installed Lutris application's GApplication lifecycle."""
+import sys
+
+# The installed launcher starts in /usr/games; Lutris uses sys.path[0]
+# to locate its data files. Match the launcher without changing the app.
+sys.path[0] = "/usr/games"
+
+from lutris.util.textdomain import bind_text_domain
+
+bind_text_domain(None)
 from lutris.gui.application import LutrisApplication
 
 
