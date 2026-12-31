@@ -31,8 +31,6 @@ gamescope ($version) unstable; urgency=medium
 CHANGELOG
 
 dpkg-checkbuilddeps
-# debhelper configures Meson with --wrap-mode=nodownload; prefetch the pinned wraps.
-meson subprojects download glm stb
 # dh_auto_configure disables Meson network downloads. Fetch the upstream
 # pinned wrap sources (not Git submodules) before starting Debian packaging.
 meson subprojects download glm stb
