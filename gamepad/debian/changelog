@@ -1,3 +1,9 @@
+gamescope-gamepad (0.1.1) unstable; urgency=medium
+
+  * Retire released SHM buffers to avoid stale Gamescope overlay textures.
+
+ -- Gamescope Build <builder@localhost.invalid>  Fri, 01 Jan 2027 02:00:00 +0530
+
 gamescope-gamepad (0.1.0) unstable; urgency=medium
 
   * Initial touch gamepad overlay.

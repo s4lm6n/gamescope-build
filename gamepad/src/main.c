@@ -17,7 +17,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#define VERSION "0.1.0"
+#define VERSION "0.1.1"
 #define PI 3.14159265358979323846
 struct app;
 struct buffer { struct app *app; struct wl_buffer *wl; void *data; size_t bytes; int width,height,stride; bool busy; };
@@ -84,15 +84,18 @@ static void free_buffer(struct buffer *b) {
     *b=(struct buffer){0};
 }
 static void buffer_release(void *data,struct wl_buffer *wl) {
-    (void)wl; struct buffer *b=data; b->busy=false;
-    if(b->app->dirty) render(b->app);
+    (void)wl; struct buffer *b=data; struct app *a=b->app;
+    /* Gamescope memoizes imported layer-shell textures by buffer identity.
+     * A released SHM buffer can still have a cached copy of its old pixels.
+     * Retire it instead of repainting and attaching the same wl_buffer. */
+    free_buffer(b);
+    if(a->dirty) render(a);
 }
 static const struct wl_buffer_listener buffer_listener={.release=buffer_release};
 static struct buffer *get_buffer(struct app *a) {
     const int w=a->pad.width,h=a->pad.height;
     for(int i=0;i<3;i++) {
         struct buffer *b=&a->buffers[i]; if(b->busy) continue;
-        if(b->wl && b->width==w && b->height==h) return b;
         free_buffer(b); int stride=cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32,w);
         if(stride<0 || h<1 || (size_t)stride*(size_t)h>INT32_MAX) { fail(a,"invalid buffer size"); return NULL; }
         size_t size=(size_t)stride*h;
