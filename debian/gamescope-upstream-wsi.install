@@ -1,0 +1,2 @@
+opt/gamescope-upstream/lib/libVkLayer_FROG_gamescope_wsi_aarch64.so
+opt/gamescope-upstream/share/vulkan/implicit_layer.d/VkLayer_FROG_gamescope_wsi.aarch64.json

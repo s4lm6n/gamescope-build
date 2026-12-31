@@ -1,0 +1,10 @@
+#!/bin/sh
+prefix=/opt/gamescope-upstream
+export PATH="$prefix/bin:$PATH"
+layer_dir="$prefix/share/vulkan/implicit_layer.d"
+if [ -d "$layer_dir" ]; then
+    export VK_ADD_IMPLICIT_LAYER_PATH="$layer_dir${VK_ADD_IMPLICIT_LAYER_PATH:+:$VK_ADD_IMPLICIT_LAYER_PATH}"
+else
+    export DISABLE_GAMESCOPE_WSI=1
+fi
+exec "$prefix/bin/gamescope" "$@"

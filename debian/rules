@@ -7,8 +7,9 @@ include /usr/share/dpkg/architecture.mk
 
 override_dh_auto_configure:
 	dh_auto_configure -- \
-		--bindir=games \
-		--libdir=lib/$(DEB_HOST_MULTIARCH)/gamescope \
+		--prefix=/opt/gamescope-upstream \
+		--bindir=bin \
+		--libdir=lib \
 		--buildtype=release \
 		-Ddrm_backend=enabled \
 		-Dsdl2_backend=enabled \
@@ -24,6 +25,7 @@ override_dh_auto_configure:
 
 override_dh_auto_install:
 	DESTDIR=$(CURDIR)/debian/tmp meson install -C build-deb --no-rebuild --skip-subprojects
+	install -D -m 0755 debian/gamescope-upstream.wrapper debian/tmp/usr/bin/gamescope-upstream
 
 override_dh_missing:
 	dh_missing --fail-missing

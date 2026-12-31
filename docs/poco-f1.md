@@ -27,7 +27,7 @@ Upstream already checks plane rotation bitmasks and uses composition if the sele
 Example (only from an active, correctly authorized graphical VT/seat with existing compositor released):
 
 ```sh
-/usr/games/gamescope --backend drm \
+gamescope-upstream --backend drm \
   --force-orientation left --force-composition-rotation \
   --disable-layers --default-touch-mode 4 --expose-wayland \
   -w 1280 -h 720 -- your-game

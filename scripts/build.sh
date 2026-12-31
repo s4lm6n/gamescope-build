@@ -23,7 +23,7 @@ cp -a "$root/debian" ./debian
 cp LICENSE debian/copyright
 chmod +x debian/rules
 cat > debian/changelog <<CHANGELOG
-gamescope ($version) unstable; urgency=medium
+gamescope-upstream ($version) unstable; urgency=medium
 
   * Build upstream commit $sha for ARM64 Mobian.
 
@@ -31,18 +31,17 @@ gamescope ($version) unstable; urgency=medium
 CHANGELOG
 
 dpkg-checkbuilddeps
-# dh_auto_configure disables Meson network downloads. Fetch the upstream
-# pinned wrap sources (not Git submodules) before starting Debian packaging.
+# Fetch pinned wrap dependencies before dh_auto_configure disables downloads.
 meson subprojects download glm stb
 # The CI build runs upstream's tests through dh_auto_test; no GPU is needed.
 dpkg-buildpackage -b -us -uc 2>&1 | tee "$root/build.log"
 
-for package in gamescope gamescope-wsi gamescope-tools; do
+for package in gamescope-upstream gamescope-upstream-wsi gamescope-upstream-tools; do
     deb="../${package}_${version}_arm64.deb"
     [[ -f "$deb" ]]
     cp "$deb" "$output/"
 done
-cp "../gamescope_${version}_arm64.buildinfo" "../gamescope_${version}_arm64.changes" "$output/"
+cp "../gamescope-upstream_${version}_arm64.buildinfo" "../gamescope-upstream_${version}_arm64.changes" "$output/"
 {
     printf 'Upstream: https://github.com/ValveSoftware/gamescope/commit/%s\n' "$sha"
     printf 'Version: %s\n' "$version"

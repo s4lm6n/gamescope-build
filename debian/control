@@ -1,4 +1,4 @@
-Source: gamescope
+Source: gamescope-upstream
 Section: games
 Priority: optional
 Maintainer: Gamescope Build <builder@localhost>
@@ -61,30 +61,26 @@ Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/ValveSoftware/gamescope
 
-Package: gamescope
+Package: gamescope-upstream
 Architecture: arm64
 Depends: ${shlibs:Depends}, ${misc:Depends}, xwayland, xkb-data
 Recommends: mesa-vulkan-drivers, seatd, hwdata
-Suggests: gamescope-wsi (= ${binary:Version}), gamescope-tools (= ${binary:Version}), vulkan-tools
+Suggests: gamescope-upstream-wsi (= ${binary:Version}), gamescope-upstream-tools (= ${binary:Version}), vulkan-tools
 Description: Gamescope micro-compositor (upstream ARM64 build)
  Nested Wayland/Xwayland and standalone DRM/KMS compositor with scaling,
  rotation and touch support. Includes gamescopereaper and upstream scripts.
 
-Package: gamescope-wsi
+Package: gamescope-upstream-wsi
 Architecture: arm64
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Breaks: gamescope (<< ${binary:Version})
-Replaces: gamescope (<< ${binary:Version})
-Enhances: gamescope
+Depends: ${shlibs:Depends}, ${misc:Depends}, gamescope-upstream (= ${binary:Version}), libvulkan1 (>= 1.3.295)
+Enhances: gamescope-upstream
 Description: Optional Gamescope Vulkan WSI layer (ARM64)
  Vulkan implicit layer and manifest for native Vulkan clients in Gamescope.
  Install the layer from the same build as the compositor for best results.
 
-Package: gamescope-tools
+Package: gamescope-upstream-tools
 Architecture: arm64
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Breaks: gamescope (<< ${binary:Version})
-Replaces: gamescope (<< ${binary:Version})
-Enhances: gamescope
+Depends: ${shlibs:Depends}, ${misc:Depends}, gamescope-upstream (= ${binary:Version})
+Enhances: gamescope-upstream
 Description: Optional Gamescope client utilities (ARM64)
  Provides gamescopectl, gamescopestream and gamescope-type.
