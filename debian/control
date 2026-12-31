@@ -1,0 +1,90 @@
+Source: gamescope
+Section: games
+Priority: optional
+Maintainer: Gamescope Build <builder@localhost>
+Build-Depends:
+ debhelper-compat (= 13),
+ meson,
+ ninja-build,
+ pkgconf,
+ git,
+ cmake,
+ glslang-tools,
+ hwdata,
+ libavif-dev,
+ libcap-dev,
+ libcatch2-dev,
+ libdecor-0-dev,
+ libdisplay-info-dev,
+ libdrm-dev,
+ libeis-dev,
+ libinput-dev,
+ liblcms2-dev,
+ libluajit-5.1-dev,
+ libpipewire-0.3-dev,
+ libpixman-1-dev,
+ libsdl2-dev,
+ libseat-dev,
+ libsystemd-dev,
+ libudev-dev,
+ libvulkan-dev (>= 1.4.335),
+ libwlroots-0.20-dev,
+ libx11-dev,
+ libx11-xcb-dev,
+ libxcb1-dev,
+ libxcb-composite0-dev,
+ libxcb-dri3-dev,
+ libxcb-ewmh-dev,
+ libxcb-icccm4-dev,
+ libxcb-image0-dev,
+ libxcb-present-dev,
+ libxcb-render-util0-dev,
+ libxcb-res0-dev,
+ libxcb-xinput-dev,
+ libxcb-xfixes0-dev,
+ libxcomposite-dev,
+ libxcursor-dev,
+ libxdamage-dev,
+ libxext-dev,
+ libxfixes-dev,
+ libxi-dev,
+ libxkbcommon-dev,
+ libxmu-dev,
+ libxrender-dev,
+ libxres-dev,
+ libxtst-dev,
+ libxxf86vm-dev,
+ python3,
+ wayland-protocols,
+ xwayland
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/ValveSoftware/gamescope
+
+Package: gamescope
+Architecture: arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, xwayland, xkb-data
+Recommends: mesa-vulkan-drivers, seatd, hwdata
+Suggests: gamescope-wsi (= ${binary:Version}), gamescope-tools (= ${binary:Version}), vulkan-tools
+Description: Gamescope micro-compositor (upstream ARM64 build)
+ Nested Wayland/Xwayland and standalone DRM/KMS compositor with scaling,
+ rotation and touch support. Includes gamescopereaper and upstream scripts.
+
+Package: gamescope-wsi
+Architecture: arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Breaks: gamescope (<< ${binary:Version})
+Replaces: gamescope (<< ${binary:Version})
+Enhances: gamescope
+Description: Optional Gamescope Vulkan WSI layer (ARM64)
+ Vulkan implicit layer and manifest for native Vulkan clients in Gamescope.
+ Install the layer from the same build as the compositor for best results.
+
+Package: gamescope-tools
+Architecture: arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Breaks: gamescope (<< ${binary:Version})
+Replaces: gamescope (<< ${binary:Version})
+Enhances: gamescope
+Description: Optional Gamescope client utilities (ARM64)
+ Provides gamescopectl, gamescopestream and gamescope-type.

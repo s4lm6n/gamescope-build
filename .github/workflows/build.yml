@@ -1,0 +1,114 @@
+name: Gamescope ARM64 Debian packages
+
+'on':
+  push:
+    branches: [main]
+    paths: ['.github/workflows/**', 'debian/**', 'scripts/**', 'upstream-ref']
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: 'ValveSoftware/gamescope commit, tag or branch (blank uses upstream-ref)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container: debian:sid
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      DEB_BUILD_OPTIONS: 'parallel=3 noautodbgsym'
+      CC: gcc
+      CXX: g++
+    steps:
+      - name: Bootstrap Debian Sid
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates build-essential debhelper devscripts equivs python3 file binutils
+          test "$(dpkg --print-architecture)" = arm64
+          test "$(uname -m)" = aarch64
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Select upstream ref
+        id: ref
+        env:
+          REQUESTED_REF: ${{ inputs.upstream_ref }}
+        run: |
+          ref="${REQUESTED_REF:-$(cat upstream-ref)}"
+          if [[ ! "$ref" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]*$ ]]; then
+            echo 'Invalid upstream ref' >&2
+            exit 1
+          fi
+          printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        with:
+          repository: ValveSoftware/gamescope
+          ref: ${{ steps.ref.outputs.ref }}
+          fetch-depth: 0
+          submodules: true
+          path: upstream
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          mk-build-deps --install --remove --tool 'apt-get -y --no-install-recommends' debian/control
+
+      - name: Build and test Debian packages
+        run: bash scripts/build.sh upstream artifacts
+
+      - name: Verify package installation and upstream flags
+        run: bash scripts/verify-packages.sh artifacts
+
+      - name: Upload compositor package
+        uses: actions/upload-artifact@v7
+        with:
+          name: gamescope-arm64
+          path: artifacts/gamescope_*_arm64.deb
+          if-no-files-found: error
+
+      - name: Upload Vulkan WSI package
+        uses: actions/upload-artifact@v7
+        with:
+          name: gamescope-wsi-arm64
+          path: artifacts/gamescope-wsi_*_arm64.deb
+          if-no-files-found: error
+
+      - name: Upload optional tools package
+        uses: actions/upload-artifact@v7
+        with:
+          name: gamescope-tools-arm64
+          path: artifacts/gamescope-tools_*_arm64.deb
+          if-no-files-found: error
+
+      - name: Upload build metadata and checksums
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-info-arm64
+          path: |
+            artifacts/*.txt
+            artifacts/*.buildinfo
+            artifacts/*.changes
+            artifacts/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Upload build/test logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs-arm64
+          path: |
+            upstream/build-deb/meson-logs/
+            build.log
+          if-no-files-found: ignore

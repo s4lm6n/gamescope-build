@@ -1,0 +1,38 @@
+#!/usr/bin/make -f
+
+include /usr/share/dpkg/architecture.mk
+
+%:
+	dh $@ --buildsystem=meson --builddirectory=build-deb
+
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		--bindir=games \
+		--libdir=lib/$(DEB_HOST_MULTIARCH)/gamescope \
+		--buildtype=release \
+		-Ddrm_backend=enabled \
+		-Dsdl2_backend=enabled \
+		-Dpipewire=enabled \
+		-Drt_cap=enabled \
+		-Davif_screenshots=enabled \
+		-Dinput_emulation=enabled \
+		-Denable_openvr_support=false \
+		-Denable_gamescope_wsi_layer=true \
+		-Denable_tests=true \
+		-Denable_zenity=false \
+		-Dbenchmark=disabled
+
+override_dh_auto_install:
+	DESTDIR=$(CURDIR)/debian/tmp meson install -C build-deb --no-rebuild --skip-subprojects
+
+override_dh_missing:
+	dh_missing --fail-missing
+
+override_dh_installdocs:
+	mkdir -p debian/third-party-licenses
+	for dir in subprojects/libliftoff subprojects/vkroots subprojects/wlroots subprojects/libdisplay-info subprojects/glm subprojects/stb src/reshade thirdparty/SPIRV-Headers; do \
+		if [ -d "$$dir" ]; then \
+			find "$$dir" -maxdepth 1 -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'copyright*' \) -exec sh -c 'for f do cp "$$f" "debian/third-party-licenses/$$(basename "$$(dirname "$$f")")-$$(basename "$$f")"; done' sh {} +; \
+		fi; \
+	done
+	dh_installdocs -A debian/third-party-licenses

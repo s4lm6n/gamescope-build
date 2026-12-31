@@ -1,0 +1,6 @@
+/upstream/
+/artifacts/
+/build.log
+/*.deb
+/*.buildinfo
+/*.changes
