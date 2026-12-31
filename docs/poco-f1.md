@@ -20,6 +20,8 @@ The upstream [CLI parser](https://github.com/ValveSoftware/gamescope/blob/7b1e43
 | `--default-touch-mode 4` | Touch passthrough, not a rotation or gamepad switch |
 | `--expose-wayland` | Allow native Wayland XDG clients |
 
+The upstream [composited rotation commit](https://github.com/ValveSoftware/gamescope/commit/38fb50fcae8bbfd7c174aff4a911327cec069ffc) specifically addresses devices unable to rotate at scanout. In [issue #2426](https://github.com/ValveSoftware/gamescope/issues/2426), an SDM845/Adreno 630 user reported repeated invalid-argument flips on 3.16.24, then confirmed 3.16.29 worked. This is strong evidence for using newer upstream rather than maintaining a custom rotation shader, but it does not replace testing on beryllium.
+
 Upstream already checks plane rotation bitmasks and uses composition if the selected primary plane cannot rotate. Prefer automatic fallback first; try explicit composition and disabled layers if hardware scanout fails. `-w/-h` set the game resolution, not a DRM panel mode. The Poco F1 panel is physically 1080x2246; the logical landscape output should be 2246x1080 when rotated. Let KMS choose its native mode rather than requesting a custom mode.
 
 Example (only from an active, correctly authorized graphical VT/seat with existing compositor released):
@@ -59,7 +61,7 @@ ls /usr/share/vulkan/icd.d
 loginctl seat-status seat0
 ```
 
-Confirm that the selected Vulkan device is Turnip/Adreno 630 rather than llvmpipe/lavapipe. `--prefer-vk-device` accepts `vendor:device` hex IDs; use actual `vulkaninfo` results rather than guessing. If there is an atomic-commit failure, collect the full Gamescope DRM/Vulkan log and kernel DRM messages; do not suppress extension checks or assume a rotation patch will fix modifier/import errors. CI cannot verify real scanout, DMA-BUF compatibility, touch or GPU performance.
+Confirm that the selected Vulkan device is Turnip/Adreno 630 rather than llvmpipe/lavapipe. `--prefer-vk-device` accepts `vendor:device` hex IDs; use actual `vulkaninfo` results rather than guessing. If there is an atomic-commit failure, collect the full Gamescope DRM/Vulkan log and kernel DRM messages; do not suppress extension checks or assume a rotation patch will fix modifier/import errors. CI cannot verify real scanout, DMA-BUF compatibility, touch or GPU performance. An older [Adreno 630 report (#892)](https://github.com/ValveSoftware/gamescope/issues/892) failed on Mesa 23.1.1, while another user reported working on a Xiaomi Mix 2S with Adreno 630. Driver and kernel differences matter.
 
 ## Virtual gamepad
 
