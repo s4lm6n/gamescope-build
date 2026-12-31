@@ -92,8 +92,8 @@ jobs:
           mk-build-deps --install --remove \
             --tool 'apt-get -y --no-install-recommends' debian/control
           dpkg-checkbuilddeps
-          version="$(dpkg-parsechangelog -S Version)+adwaita1.git$(git rev-parse --short=8 HEAD)"
-          dch --newversion "$version" --distribution unstable 'Port the main window to libadwaita.'
+          version="$(dpkg-parsechangelog -S Version)+adwaita2.git$(git rev-parse --short=8 HEAD)"
+          dch --newversion "$version" --distribution unstable 'Fix PyGObject application startup and shutdown chain-up.'
           dpkg-buildpackage -b -us -uc
 
       - name: Verify and install package in CI
@@ -113,6 +113,10 @@ jobs:
           chown nobody:nogroup "$home"
           runuser -u nobody -- env HOME="$home" LUTRIS_SKIP_INIT=1 \
             dbus-run-session -- xvfb-run -a /usr/games/lutris --version
+          # --version exits before startup. Exercise the installed application's
+          # real startup and shutdown vfuncs, failing on GLib criticals.
+          runuser -u nobody -- env HOME="$home" LUTRIS_SKIP_INIT=1 G_DEBUG=fatal-criticals \
+            dbus-run-session -- xvfb-run -a /usr/bin/python3 lutris-adwaita/smoke-startup.py
 
       - uses: actions/upload-artifact@v7
         with:

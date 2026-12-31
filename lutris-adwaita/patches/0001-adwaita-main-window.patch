@@ -20,7 +20,7 @@ index c915116..e597842 100644
  gi.require_version("PangoCairo", "1.0")
 +gi.require_version("Adw", "1")
 diff --git a/lutris/gui/application.py b/lutris/gui/application.py
-index a941443..43b58f9 100644
+index a941443..816f818 100644
 --- a/lutris/gui/application.py
 +++ b/lutris/gui/application.py
 @@ -29,7 +29,7 @@ from gettext import gettext as _
@@ -54,7 +54,7 @@ index a941443..43b58f9 100644
      def do_startup(self) -> None:  # pylint: disable=arguments-differ
          """Sets up the application on first start."""
 -        Gtk.Application.do_startup(self)
-+        super().do_startup()
++        Adw.Application.do_startup(self)
          file_handler.doRollover()
          signal.signal(signal.SIGINT, signal.SIG_DFL)
  
@@ -63,7 +63,7 @@ index a941443..43b58f9 100644
          except Exception as ex:
              logger.exception("Failed to clean up the installer cache: %s", ex)
 -        Gtk.Application.do_shutdown(self)
-+        super().do_shutdown()
++        Adw.Application.do_shutdown(self)
  
      def set_tray_icon(self) -> None:
          """Creates or destroys a tray icon for the application"""

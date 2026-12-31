@@ -33,5 +33,6 @@ Install the downloaded package on Debian Sid/Mobian with:
 
 This package replaces the installed Lutris package rather than installing
 beside it; existing game configuration and library are retained. The CI
-smoke test loads the real UI template and verifies the package CLI, not
+smoke tests load the real UI template and verify the installed application's
+startup, shutdown, and package CLI, not
 actual game launches or performance on Poco F1 hardware.
