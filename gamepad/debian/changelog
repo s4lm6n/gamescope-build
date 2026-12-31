@@ -1,0 +1,5 @@
+gamescope-gamepad (0.1.0) unstable; urgency=medium
+
+  * Initial touch gamepad overlay.
+
+ -- Gamescope Build <builder@localhost.invalid>  Fri, 01 Jan 2027 00:00:00 +0530

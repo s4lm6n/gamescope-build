@@ -1,0 +1,10 @@
+#!/usr/bin/make -f
+%:
+	dh $@ --buildsystem=makefile
+
+override_dh_auto_test:
+	$(MAKE) check
+
+override_dh_installdocs:
+	cp /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml debian/xdg-shell-protocol.xml
+	dh_installdocs debian/xdg-shell-protocol.xml protocol/wlr-layer-shell-unstable-v1.xml

@@ -1,0 +1,7 @@
+/build/
+/debian/.debhelper/
+/debian/gamescope-gamepad/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/*.substvars
+/debian/xdg-shell-protocol.xml

@@ -1,0 +1,17 @@
+Source: gamescope-gamepad
+Section: games
+Priority: optional
+Maintainer: Gamescope Build <builder@localhost.invalid>
+Build-Depends: debhelper-compat (= 13), pkgconf, libwayland-dev, libwayland-bin, wayland-protocols, libcairo2-dev, libevdev-dev
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/s4lm6n/gamescope-build
+
+Package: gamescope-gamepad
+Architecture: arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, fonts-dejavu-core
+Enhances: gamescope
+Description: Touch-operated virtual controller overlay for Gamescope
+ A non-focus-stealing Wayland layer-shell overlay with a Linux uinput
+ gamepad. Includes multitouch buttons, two analog sticks, D-pad,
+ shoulder buttons and a toggle that exposes the underlying game.

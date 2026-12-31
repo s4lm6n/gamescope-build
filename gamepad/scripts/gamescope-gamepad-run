@@ -1,0 +1,36 @@
+#!/bin/sh
+# Run INSIDE a Gamescope session, not as a compositor launcher.
+# Optional: GAMESCOPE_GAMEPAD_PREVIEW=1 tests the GUI without uinput.
+set -eu
+if [ "$#" -eq 0 ]; then
+    echo 'Usage: gamescope-gamepad-run GAME [ARGS...]' >&2; exit 2
+fi
+# Gamescope exports its private socket even when the game itself uses Xwayland.
+pad_display=${GAMESCOPE_WAYLAND_DISPLAY:-${WAYLAND_DISPLAY:-}}
+case "$pad_display" in gamescope-*) ;; *)
+    echo 'gamescope-gamepad-run: expected Gamescope Wayland socket' >&2; exit 1;;
+esac
+mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/gamescope"
+log="${XDG_STATE_HOME:-$HOME/.local/state}/gamescope/gamepad.log"
+if [ "${GAMESCOPE_GAMEPAD_PREVIEW:-0}" = 1 ]; then
+    WAYLAND_DISPLAY="$pad_display" gamescope-gamepad --preview --hidden >"$log" 2>&1 &
+else
+    WAYLAND_DISPLAY="$pad_display" gamescope-gamepad --hidden >"$log" 2>&1 &
+fi
+pad=$!
+child=
+cleanup() {
+    kill "$pad" 2>/dev/null || true
+    wait "$pad" 2>/dev/null || true
+}
+terminate() {
+    if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; fi
+    exit 143
+}
+trap cleanup EXIT
+trap terminate TERM INT HUP
+"$@" & child=$!
+set +e
+wait "$child"; result=$?
+set -e
+exit "$result"
