@@ -31,6 +31,9 @@ gamescope ($version) unstable; urgency=medium
 CHANGELOG
 
 dpkg-checkbuilddeps
+# dh_auto_configure disables Meson network downloads. Fetch the upstream
+# pinned wrap sources (not Git submodules) before starting Debian packaging.
+meson subprojects download glm stb
 # The CI build runs upstream's tests through dh_auto_test; no GPU is needed.
 dpkg-buildpackage -b -us -uc 2>&1 | tee "$root/build.log"
 
