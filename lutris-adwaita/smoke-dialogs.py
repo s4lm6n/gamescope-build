@@ -46,9 +46,10 @@ wait_for(lambda: prefs.get_width() > 0 and prefs.settings_split.get_collapsed(),
 assert isinstance(prefs.get_header_bar(), Adw.HeaderBar)
 assert prefs.get_width() <= 370, prefs.get_width()
 assert prefs.stack.get_visible_child_name() == "prefs-stack"
-prefs.settings_sidebar_button.set_active(True)
+assert not prefs.settings_split.get_show_sidebar(), "Compact sidebar must start closed"
+prefs.settings_sidebar_button.emit("clicked")
 wait_for(prefs.settings_split.get_show_sidebar, "Sidebar toggle did not open settings sections")
-prefs.settings_sidebar_button.set_active(False)
+prefs.settings_sidebar_button.emit("clicked")
 wait_for(lambda: not prefs.settings_split.get_show_sidebar(), "Sidebar toggle did not close settings sections")
 prefs.destroy()
 
