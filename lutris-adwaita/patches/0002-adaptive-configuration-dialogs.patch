@@ -431,7 +431,7 @@ index 725cc29..f65baca 100644
 -        return widget
 +        return super().build_option_widget(option, widget, no_label=no_label, expand=expand)
 diff --git a/lutris/gui/config/preferences_dialog.py b/lutris/gui/config/preferences_dialog.py
-index 7ba73d9..e137cbc 100644
+index 7ba73d9..e336f9b 100644
 --- a/lutris/gui/config/preferences_dialog.py
 +++ b/lutris/gui/config/preferences_dialog.py
 @@ -5,7 +5,7 @@ from gettext import gettext as _
@@ -439,7 +439,7 @@ index 7ba73d9..e137cbc 100644
  from textwrap import dedent
  
 -from gi.repository import Gtk
-+from gi.repository import Adw, GObject, Gtk
++from gi.repository import Adw, Gtk
  
  from lutris.config import LutrisConfig
  from lutris.gui.config.accounts_box import AccountsBox
@@ -465,7 +465,7 @@ index 7ba73d9..e137cbc 100644
          sidebar.append(self.get_sidebar_button("prefs-stack", _("Interface"), "view-grid-symbolic"))
          sidebar.append(self.get_sidebar_button("runners-stack", _("Runners"), "applications-utilities-symbolic"))
          sidebar.append(self.get_sidebar_button("services-stack", _("Sources"), "application-x-addon-symbolic"))
-@@ -41,16 +42,41 @@ class PreferencesDialog(GameDialogCommon):
+@@ -41,16 +42,45 @@ class PreferencesDialog(GameDialogCommon):
          sidebar.append(self.get_sidebar_button("sysinfo-stack", C_("preferences", "System"), "computer-symbolic"))
          sidebar.append(self.get_sidebar_button("storage-stack", _("Storage"), "drive-harddisk-symbolic"))
          sidebar.append(self.get_sidebar_button("system-stack", _("Global options"), "emblem-system-symbolic"))
@@ -494,9 +494,13 @@ index 7ba73d9..e137cbc 100644
 +            tooltip_text=_("Settings sections"),
 +        )
 +        self.get_header_bar().pack_start(self.settings_sidebar_button)
-+        self.settings_split.bind_property(
-+            "show-sidebar", self.settings_sidebar_button, "active",
-+            GObject.BindingFlags.BIDIRECTIONAL | GObject.BindingFlags.SYNC_CREATE,
++        self.settings_sidebar_button.set_active(self.settings_split.get_show_sidebar())
++        self.settings_sidebar_button.connect(
++            "toggled", lambda button: self.settings_split.set_show_sidebar(button.get_active())
++        )
++        self.settings_split.connect(
++            "notify::show-sidebar",
++            lambda split, _pspec: self.settings_sidebar_button.set_active(split.get_show_sidebar()),
 +        )
 +        # BreakpointBin gives this existing Gtk.Window an adaptive native split
 +        # view without changing how the app tracks or saves modeless dialogs.
@@ -512,7 +516,7 @@ index 7ba73d9..e137cbc 100644
          self.stack.add_named(
              self.build_scrolled_window(InterfacePreferencesBox(self.shortcut_controller)), "prefs-stack"
          )
-@@ -82,8 +108,23 @@ class PreferencesDialog(GameDialogCommon):
+@@ -82,8 +112,23 @@ class PreferencesDialog(GameDialogCommon):
          self.system_box = SystemConfigBox(self.config_level, self.lutris_config)
          self.page_generators["system-stack"] = self.system_box.generate_widgets
          self.stack.add_named(self.build_scrolled_window(self.system_box), "system-stack")
@@ -536,7 +540,7 @@ index 7ba73d9..e137cbc 100644
          stack_id = row.get_child().stack_id
  
          generator = self.page_generators.get(stack_id)
-@@ -110,8 +151,11 @@ class PreferencesDialog(GameDialogCommon):
+@@ -110,8 +155,11 @@ class PreferencesDialog(GameDialogCommon):
          else:
              self.set_search_entry_visibility(False)
  
@@ -550,7 +554,7 @@ index 7ba73d9..e137cbc 100644
  
      def get_search_entry_placeholder(self):
          return _("Search global options")
-@@ -121,7 +165,7 @@ class PreferencesDialog(GameDialogCommon):
+@@ -121,7 +169,7 @@ class PreferencesDialog(GameDialogCommon):
          hbox.stack_id = stack_id
          hbox.set_margin_top(12)
          hbox.set_margin_bottom(12)

@@ -47,9 +47,9 @@ assert isinstance(prefs.get_header_bar(), Adw.HeaderBar)
 assert prefs.get_width() <= 370, prefs.get_width()
 assert prefs.stack.get_visible_child_name() == "prefs-stack"
 prefs.settings_sidebar_button.set_active(True)
-assert prefs.settings_split.get_show_sidebar()
+wait_for(prefs.settings_split.get_show_sidebar, "Sidebar toggle did not open settings sections")
 prefs.settings_sidebar_button.set_active(False)
-assert not prefs.settings_split.get_show_sidebar()
+wait_for(lambda: not prefs.settings_split.get_show_sidebar(), "Sidebar toggle did not close settings sections")
 prefs.destroy()
 
 dialog = RunnerConfigDialog(wine(), parent=parent)
