@@ -46,11 +46,11 @@ wait_for(lambda: prefs.get_width() > 0 and prefs.settings_split.get_collapsed(),
 assert isinstance(prefs.get_header_bar(), Adw.HeaderBar)
 assert prefs.get_width() <= 370, prefs.get_width()
 assert prefs.stack.get_visible_child_name() == "prefs-stack"
-assert not prefs.settings_split.get_show_sidebar(), "Compact sidebar must start closed"
+assert prefs.settings_split.get_show_content(), "Compact settings must start on content"
 prefs.settings_sidebar_button.emit("clicked")
-wait_for(prefs.settings_split.get_show_sidebar, "Sidebar toggle did not open settings sections")
+wait_for(lambda: not prefs.settings_split.get_show_content(), "Sidebar button did not open settings sections")
 prefs.settings_sidebar_button.emit("clicked")
-wait_for(lambda: not prefs.settings_split.get_show_sidebar(), "Sidebar toggle did not close settings sections")
+wait_for(prefs.settings_split.get_show_content, "Sidebar button did not return to settings content")
 prefs.destroy()
 
 dialog = RunnerConfigDialog(wine(), parent=parent)
