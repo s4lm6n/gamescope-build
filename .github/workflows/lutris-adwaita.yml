@@ -72,6 +72,15 @@ jobs:
               'lutris/gui/application.py',
               'lutris/gui/lutriswindow.py',
               'lutris/gui/widgets/game_bar.py',
+              'lutris/gui/config/base_config_box.py',
+              'lutris/gui/config/boxes.py',
+              'lutris/gui/config/game_common.py',
+              'lutris/gui/config/game_config_box.py',
+              'lutris/gui/config/game_info_box.py',
+              'lutris/gui/config/preferences_box.py',
+              'lutris/gui/config/preferences_dialog.py',
+              'lutris/gui/config/widget_generator.py',
+              'lutris/gui/dialogs/__init__.py',
               'lutris/style_manager.py',
               'share/lutris/ui/lutris-window.ui',
               'share/lutris/ui/lutris.css',
@@ -92,8 +101,8 @@ jobs:
           mk-build-deps --install --remove \
             --tool 'apt-get -y --no-install-recommends' debian/control
           dpkg-checkbuilddeps
-          version="$(dpkg-parsechangelog -S Version)+adwaita2.git$(git rev-parse --short=8 HEAD)"
-          dch --newversion "$version" --distribution unstable 'Fix PyGObject application startup and shutdown chain-up.'
+          version="$(dpkg-parsechangelog -S Version)+adwaita3.git$(git rev-parse --short=8 HEAD)"
+          dch --newversion "$version" --distribution unstable 'Adapt preferences and configuration dialogs for mobile screens.'
           dpkg-buildpackage -b -us -uc
 
       - name: Verify and install package in CI
@@ -117,6 +126,8 @@ jobs:
           # real startup and shutdown vfuncs, failing on GLib criticals.
           runuser -u nobody -- env HOME="$home" LUTRIS_SKIP_INIT=1 G_DEBUG=fatal-criticals \
             dbus-run-session -- xvfb-run -a /usr/bin/python3 lutris-adwaita/smoke-startup.py
+          runuser -u nobody -- env HOME="$home" LUTRIS_SKIP_INIT=1 G_DEBUG=fatal-criticals \
+            dbus-run-session -- xvfb-run -a /usr/bin/python3 lutris-adwaita/smoke-dialogs.py
 
       - uses: actions/upload-artifact@v7
         with:

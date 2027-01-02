@@ -14,7 +14,8 @@ upstream releases.
 - Adaptive overlay sidebar, with a dedicated toggle and desktop preference.
 - Separate search row and native system light/dark theme.
 - Game action groups wrap on narrow screens.
-- Existing GTK4 preferences and installer dialogs are retained for now.
+- Adaptive Preferences and game/runner configuration windows with native Adwaita header bars and preference groups.
+- Other installer and confirmation dialogs still use upstream GTK4 layouts.
 
 The game database, runner, Wine/Proton/UMU, installer and runtime code are
 not patched. The CI changed-file allowlist enforces that scope.
@@ -34,5 +35,5 @@ Install the downloaded package on Debian Sid/Mobian with:
 This package replaces the installed Lutris package rather than installing
 beside it; existing game configuration and library are retained. The CI
 smoke tests load the real UI template and verify the installed application's
-startup, shutdown, and package CLI, not
+startup, shutdown, package CLI and phone-sized configuration windows, not
 actual game launches or performance on Poco F1 hardware.

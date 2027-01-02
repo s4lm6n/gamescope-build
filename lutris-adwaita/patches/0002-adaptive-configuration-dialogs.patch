@@ -1,0 +1,747 @@
+diff --git a/lutris/gui/config/base_config_box.py b/lutris/gui/config/base_config_box.py
+index e7e953f..d48dc13 100644
+--- a/lutris/gui/config/base_config_box.py
++++ b/lutris/gui/config/base_config_box.py
+@@ -12,10 +12,10 @@ class BaseConfigBox(Gtk.Box):
+     def __init__(self):
+         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+         self.shortcut_controller = None
+-        self.set_margin_top(50)
+-        self.set_margin_bottom(50)
+-        self.set_margin_end(80)
+-        self.set_margin_start(80)
++        self.set_margin_top(18)
++        self.set_margin_bottom(18)
++        self.set_margin_end(12)
++        self.set_margin_start(12)
+ 
+     def get_section_label(self, text: str) -> Gtk.Label:
+         label = Gtk.Label()
+diff --git a/lutris/gui/config/boxes.py b/lutris/gui/config/boxes.py
+index 41a464b..40db901 100644
+--- a/lutris/gui/config/boxes.py
++++ b/lutris/gui/config/boxes.py
+@@ -298,6 +298,8 @@ class SystemConfigBox(ConfigBox):
+ 
+ 
+ class ConfigWidgetGenerator(WidgetGenerator):
++    adaptive_layout = True
++
+     def __init__(self, parent: ConfigBox, widget_container: Gtk.Box | None = None) -> None:
+         super().__init__(parent, widget_container, parent.lutris_config)
+ 
+@@ -336,7 +338,13 @@ class ConfigWidgetGenerator(WidgetGenerator):
+     def create_option_container(self, option: dict[str, Any], wrapper: Gtk.Widget) -> Gtk.Widget:
+         option_key = option["option"]
+         reset_container = Gtk.Box()
+-        reset_container.set_margin_start(18)
++        reset_container.set_margin_start(4)
++        reset_container.set_margin_end(4)
++        reset_container.add_css_class("card")
++        reset_container.set_margin_bottom(6)
++        wrapper.set_margin_start(10)
++        wrapper.set_margin_top(8)
++        wrapper.set_margin_bottom(8)
+         wrapper.set_hexpand(True)
+         reset_container.append(wrapper)
+ 
+@@ -357,8 +365,8 @@ class ConfigWidgetGenerator(WidgetGenerator):
+         placeholder.set_size_request(28, -1)
+ 
+         placeholder.append(reset_button)
+-        placeholder.set_margin_start(5)
+-        placeholder.set_margin_end(5)
++        placeholder.set_margin_start(3)
++        placeholder.set_margin_end(3)
+         reset_container.append(placeholder)
+         return super().create_option_container(option, reset_container)
+ 
+diff --git a/lutris/gui/config/game_common.py b/lutris/gui/config/game_common.py
+index 61b7b11..9b0ae9e 100644
+--- a/lutris/gui/config/game_common.py
++++ b/lutris/gui/config/game_common.py
+@@ -5,7 +5,7 @@ from collections.abc import Callable
+ from gettext import gettext as _
+ from typing import TYPE_CHECKING
+ 
+-from gi.repository import Gtk
++from gi.repository import Adw, Gtk
+ 
+ from lutris import settings
+ from lutris.config import LutrisConfig, find_option, make_game_config_id, rename_config
+@@ -44,9 +44,9 @@ class GameDialogCommon(SavableModelessDialog, DialogInstallUIDelegate):
+     no_runner_label = _("Select a runner in the Game Info tab")
+ 
+     def __init__(self, title: str, config_level: str, parent: Gtk.Widget | None = None):
+-        super().__init__(title, parent=parent, border_width=0)
++        super().__init__(title, parent=parent, border_width=0, adwaita_header=True)
+         self.config_level = config_level
+-        self.set_default_size(DIALOG_WIDTH, DIALOG_HEIGHT)
++        self.set_adaptive_size(DIALOG_WIDTH, DIALOG_HEIGHT)
+ 
+         self.notebook: Gtk.Notebook = None
+ 
+@@ -69,17 +69,27 @@ class GameDialogCommon(SavableModelessDialog, DialogInstallUIDelegate):
+ 
+         self.build_header_bar()
+ 
++    def set_adaptive_size(self, width: int, height: int) -> None:
++        parent = self.get_transient_for()
++        if parent and parent.get_width() > 0:
++            width = min(width, parent.get_width())
++        if parent and parent.get_height() > 0:
++            height = min(height, parent.get_height())
++        self.set_default_size(width, height)
++
+     @staticmethod
+     def build_scrolled_window(widget: Gtk.Widget) -> Gtk.ScrolledWindow:
+         """Return a scrolled window containing config widgets"""
+         scrolled_window = Gtk.ScrolledWindow()
+         scrolled_window.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+-        scrolled_window.set_child(widget)
++        clamp = Adw.Clamp(maximum_size=720, tightening_threshold=480, child=widget)
++        scrolled_window.set_child(clamp)
+         return scrolled_window
+ 
+     def build_notebook(self) -> None:
+         self.notebook = Gtk.Notebook()
+         self.notebook.set_show_border(False)
++        self.notebook.set_scrollable(True)
+         self.notebook.connect("switch-page", self.on_notebook_switch_page)
+         self.notebook.set_hexpand(True)
+         self.notebook.set_vexpand(True)
+@@ -131,13 +141,10 @@ class GameDialogCommon(SavableModelessDialog, DialogInstallUIDelegate):
+         self, show_search: bool, placeholder_text: str | None = None, tooltip_markup: str | None = None
+     ) -> None:
+         """Explicitly shows or hides the search entry; can also update the placeholder text."""
+-        header_bar = self.get_header_bar()
+-        if show_search and self.search_entry:
+-            header_bar.set_title_widget(self.search_entry)
++        self.search_entry.set_visible(show_search)
++        if show_search:
+             self.search_entry.set_placeholder_text(placeholder_text or self.get_search_entry_placeholder())
+             self.search_entry.set_tooltip_markup(tooltip_markup)
+-        else:
+-            header_bar.set_title_widget(None)
+ 
+     def get_search_entry_placeholder(self) -> str:
+         if self.game and self.game.name:
+@@ -281,7 +288,9 @@ class GameDialogCommon(SavableModelessDialog, DialogInstallUIDelegate):
+         return self.notebook.append_page(widget, Gtk.Label(label=label))
+ 
+     def build_header_bar(self) -> None:
+-        self.search_entry = Gtk.SearchEntry(width_chars=30, placeholder_text=_("Search options"))
++        self.search_entry = Gtk.SearchEntry(
++            width_chars=1, hexpand=True, visible=False, placeholder_text=_("Search options")
++        )
+         self.search_entry.connect("search-changed", self.on_search_entry_changed)
+ 
+         # Advanced settings toggle
+@@ -296,13 +305,25 @@ class GameDialogCommon(SavableModelessDialog, DialogInstallUIDelegate):
+         switch_box.append(switch_label)
+         switch_box.append(switch)
+ 
+-        header_bar = self.get_header_bar()
++        # Keep the header for Cancel/Save and the title. Search and advanced
++        # controls live in a separate row, so neither can push Save off-screen.
++        self.options_toolbar = Gtk.Box(
++            spacing=6, margin_start=8, margin_end=8, margin_top=6, margin_bottom=6
++        )
++        self.options_toolbar.append(self.search_entry)
++        self.options_toolbar.append(switch_box)
++        switch_box.set_visible(False)
++        switch_box.set_halign(Gtk.Align.END)
++        self.vbox.append(self.options_toolbar)
++
++        def update_toolbar(*_args):
++            self.options_toolbar.set_visible(self.search_entry.get_visible() or switch_box.get_visible())
+ 
+-        header_bar.pack_end(switch_box)
++        self.search_entry.connect("notify::visible", update_toolbar)
++        switch_box.connect("notify::visible", update_toolbar)
++        update_toolbar()
+ 
+-        # These lists need to be distinct, so they can be separately
+-        # hidden or shown without interfering with each other.
+-        self.advanced_switch_widgets = [switch_label, switch]
++        self.advanced_switch_widgets = [switch_box]
+         self.header_bar_widgets = [self.cancel_button, self.save_button, switch_box]
+ 
+         if self.notebook:
+@@ -322,7 +343,8 @@ class GameDialogCommon(SavableModelessDialog, DialogInstallUIDelegate):
+         """Change visibility of advanced options across all config tabs."""
+         if self.info_box:
+             self.info_box.advanced_visibility = value
+-        self.system_box.advanced_visibility = value
++        if self.system_box:
++            self.system_box.advanced_visibility = value
+         if self.runner_box:
+             self.runner_box.advanced_visibility = value
+         if self.game_box:
+diff --git a/lutris/gui/config/game_config_box.py b/lutris/gui/config/game_config_box.py
+index 37e4d4c..1c2173b 100644
+--- a/lutris/gui/config/game_config_box.py
++++ b/lutris/gui/config/game_config_box.py
+@@ -158,14 +158,14 @@ class GameBox(ConfigBox):
+     # "launch_config" methods
+     def _get_launch_config_box(self) -> Gtk.Box:
+         box = Gtk.Box(
+-            orientation=Gtk.Orientation.HORIZONTAL,
++            orientation=Gtk.Orientation.VERTICAL,
+             spacing=12,
+             margin_start=18,
+             margin_end=18,
+             margin_top=18,
+             margin_bottom=18,
+         )
+-        label = Label(_("Launch Config"))
++        label = Label(_("Launch Config"), width_request=0)
+ 
+         self._add_button = Gtk.Button.new_from_icon_name("list-add-symbolic")
+         self._add_button.set_tooltip_text(_("Add new launch config"))
+@@ -193,8 +193,10 @@ class GameBox(ConfigBox):
+ 
+         box.append(label)
+         box.append(self._launch_config_dropdown)
+-        box.append(self._add_button)
+-        box.append(self._delete_button)
++        actions = Gtk.Box(spacing=6, halign=Gtk.Align.END)
++        actions.append(self._add_button)
++        actions.append(self._delete_button)
++        box.append(actions)
+ 
+         return box
+ 
+diff --git a/lutris/gui/config/game_info_box.py b/lutris/gui/config/game_info_box.py
+index b21710e..5df6c57 100644
+--- a/lutris/gui/config/game_info_box.py
++++ b/lutris/gui/config/game_info_box.py
+@@ -111,8 +111,8 @@ class GameInfoBox(AdvancedSettingsBox):
+             self._game_config_location_entry.set_visible(self._advanced_visibility)
+ 
+     def _get_name_box(self):
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
+-        label = Label(_("Name"))
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
++        label = Label(_("Name"), width_request=0, max_width_chars=36)
+         box.append(label)
+         self.name_entry = Gtk.Entry()
+         self.name_entry.set_max_length(150)
+@@ -123,8 +123,8 @@ class GameInfoBox(AdvancedSettingsBox):
+         return box
+ 
+     def _get_sortname_box(self):
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
+-        label = Label(_("Sort name"))
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
++        label = Label(_("Sort name"), width_request=0, max_width_chars=36)
+         box.append(label)
+         self.sortname_entry = Gtk.Entry()
+         self.sortname_entry.set_max_length(150)
+@@ -137,9 +137,9 @@ class GameInfoBox(AdvancedSettingsBox):
+         return box
+ 
+     def _get_year_box(self):
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
+ 
+-        label = Label(_("Release year"))
++        label = Label(_("Release year"), width_request=0, max_width_chars=36)
+         box.append(label)
+         self.year_entry = NumberEntry()
+         self.year_entry.set_max_length(10)
+@@ -151,9 +151,9 @@ class GameInfoBox(AdvancedSettingsBox):
+         return box
+ 
+     def _get_playtime_box(self):
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
+ 
+-        label = Label(_("Playtime"))
++        label = Label(_("Playtime"), width_request=0, max_width_chars=36)
+         box.append(label)
+         self.playtime_entry = Gtk.Entry()
+ 
+@@ -165,9 +165,9 @@ class GameInfoBox(AdvancedSettingsBox):
+         return box
+ 
+     def _get_notes_box(self):
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
+ 
+-        label = Label(_("Notes"))
++        label = Label(_("Notes"), width_request=0, max_width_chars=36)
+         label.set_valign(Gtk.Align.START)
+         box.append(label)
+         self.notes_textview = Gtk.TextView()
+@@ -191,8 +191,8 @@ class GameInfoBox(AdvancedSettingsBox):
+     def _get_slug_box(self):
+         slug_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_end=12, margin_start=12)
+ 
+-        slug_entry_box = Gtk.Box(spacing=12)
+-        slug_label = Label()
++        slug_entry_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
++        slug_label = Label(width_request=0, max_width_chars=36)
+         slug_label.set_markup(
+             _("Identifier\n<span size='x-small'>(Internal ID: %s)</span>") % (self.game.id if self.game else '""')
+         )
+@@ -217,8 +217,8 @@ class GameInfoBox(AdvancedSettingsBox):
+ 
+     def _get_directory_box(self):
+         """Return widget displaying the location of the game and allowing to move it"""
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
+-        label = Label(_("Directory"))
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
++        label = Label(_("Directory"), width_request=0, max_width_chars=36)
+         box.append(label)
+         self.directory_entry = Gtk.Entry()
+         if self.game:
+@@ -232,7 +232,7 @@ class GameInfoBox(AdvancedSettingsBox):
+         return box
+ 
+     def _get_launch_config_box(self):
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
+ 
+         if self.game and self.game.config:
+             game_config = self.game.config.game_level.get("game", {})
+@@ -241,10 +241,6 @@ class GameInfoBox(AdvancedSettingsBox):
+         preferred_name = game_config.get("preferred_launch_config_name")
+ 
+         if preferred_name:
+-            spacer = Gtk.Box()
+-            spacer.set_size_request(230, -1)
+-            box.append(spacer)
+-
+             if preferred_name == Game.PRIMARY_LAUNCH_CONFIG_NAME:
+                 text = _("The default launch option will be used for this game")
+             else:
+@@ -265,13 +261,13 @@ class GameInfoBox(AdvancedSettingsBox):
+         return box
+ 
+     def _get_game_config_location_box(self):
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
+ 
+         game_config_path = ""
+         if self.game and self.game.config and isinstance(self.game.config.game_config_path, str):
+             game_config_path = self.game.config.game_config_path
+ 
+-        label = Label(_("Game Config"))
++        label = Label(_("Game Config"), width_request=0, max_width_chars=36)
+         box.append(label)
+ 
+         # Get the current entry path for the image type and set it as the text
+@@ -305,9 +301,9 @@ class GameInfoBox(AdvancedSettingsBox):
+         launch_config_box.set_visible(False)
+ 
+     def _get_runner_box(self):
+-        runner_box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
++        runner_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
+ 
+-        runner_label = Label(_("Runner"))
++        runner_label = Label(_("Runner"), width_request=0, max_width_chars=36)
+         runner_box.append(runner_label)
+ 
+         self.runner_dropdown = self._get_runner_dropdown()
+@@ -351,8 +347,8 @@ class GameInfoBox(AdvancedSettingsBox):
+ 
+     def _create_image_entry(self, image_type, image_label, image_entry_tooltip):
+         """Return widget displaying the location of the coverart, banner or icon image"""
+-        box = Gtk.Box(spacing=12, margin_end=12, margin_start=12)
+-        label = Label(image_label)
++        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_end=12, margin_start=12)
++        label = Label(image_label, width_request=0, max_width_chars=36)
+         box.append(label)
+ 
+         # Get the current entry path for the image type and set it as the text
+diff --git a/lutris/gui/config/preferences_box.py b/lutris/gui/config/preferences_box.py
+index 725cc29..f65baca 100644
+--- a/lutris/gui/config/preferences_box.py
++++ b/lutris/gui/config/preferences_box.py
+@@ -1,7 +1,7 @@
+ from gettext import gettext as _
+ from typing import Any
+ 
+-from gi.repository import Gio, Gtk  # type: ignore
++from gi.repository import Adw, Gio, Gtk  # type: ignore
+ 
+ from lutris import settings
+ from lutris.gui.config.base_config_box import BaseConfigBox
+@@ -69,13 +69,10 @@ class InterfacePreferencesBox(BaseConfigBox):
+         super().__init__()
+         self.shortcut_controller = shortcut_controller
+ 
+-        self.append(self.get_section_label(_("Interface options")))
+-        frame = Gtk.Frame()
+-        listbox = Gtk.ListBox()
+-        frame.set_child(listbox)
+-        self.append(frame)
++        group = Adw.PreferencesGroup(title=_("Interface options"))
++        self.append(group)
+ 
+-        gen = PreferencesWidgetGenerator(listbox)
++        gen = PreferencesWidgetGenerator(self)
+         gen.changed.register(self.on_setting_changed)
+         self.widget_generator = gen
+ 
+@@ -83,11 +80,11 @@ class InterfacePreferencesBox(BaseConfigBox):
+             gen.generate_container(option)
+ 
+             if gen.option_container:
+-                list_box_row = Gtk.ListBoxRow()
+-                list_box_row.set_selectable(False)
+-                list_box_row.set_activatable(False)
+-                list_box_row.set_child(gen.option_container)
+-                listbox.append(list_box_row)
++                row = Adw.PreferencesRow()
++                row.set_selectable(False)
++                row.set_activatable(False)
++                row.set_child(gen.option_container)
++                group.add(row)
+ 
+         gen.update_widgets()
+ 
+@@ -99,6 +96,8 @@ class PreferencesWidgetGenerator(WidgetGenerator):
+     """This generator adjusts the spacing of the wrappers and packs widgets on the
+     right to get the interface preferences layout instead of the configuration one."""
+ 
++    adaptive_layout = True
++
+     def get_setting(self, option_key: str, default: Any) -> Any:
+         return read_setting(option_key, default=default)
+ 
+@@ -114,17 +113,4 @@ class PreferencesWidgetGenerator(WidgetGenerator):
+     def build_option_widget(
+         self, option: dict[str, Any], widget: Gtk.Widget, no_label: bool = False, expand: bool = False
+     ) -> Gtk.Widget:
+-        if no_label:
+-            return super().build_option_widget(option, widget, no_label=no_label, expand=expand)
+-
+-        label = Gtk.Label(label=option["label"], wrap=True)
+-        label.set_halign(Gtk.Align.START)
+-        if self.wrapper and widget:
+-            label.set_hexpand(True)
+-            label.set_vexpand(True)
+-            self.wrapper.append(label)
+-            if expand:
+-                widget.set_hexpand(True)
+-                widget.set_vexpand(True)
+-            self.wrapper.append(widget)
+-        return widget
++        return super().build_option_widget(option, widget, no_label=no_label, expand=expand)
+diff --git a/lutris/gui/config/preferences_dialog.py b/lutris/gui/config/preferences_dialog.py
+index 7ba73d9..e137cbc 100644
+--- a/lutris/gui/config/preferences_dialog.py
++++ b/lutris/gui/config/preferences_dialog.py
+@@ -5,7 +5,7 @@ from gettext import gettext as _
+ from gettext import pgettext as C_
+ from textwrap import dedent
+ 
+-from gi.repository import Gtk
++from gi.repository import Adw, GObject, Gtk
+ 
+ from lutris.config import LutrisConfig
+ from lutris.gui.config.accounts_box import AccountsBox
+@@ -22,7 +22,7 @@ from lutris.gui.config.updates_box import UpdatesBox
+ class PreferencesDialog(GameDialogCommon):
+     def __init__(self, parent=None):
+         super().__init__(_("Lutris settings"), config_level="system", parent=parent)
+-        self.set_default_size(1010, 600)
++        self.set_adaptive_size(1010, 600)
+         self.lutris_config = LutrisConfig()
+         self.page_generators = {}
+ 
+@@ -30,9 +30,10 @@ class PreferencesDialog(GameDialogCommon):
+         self.shortcut_controller.set_scope(Gtk.ShortcutScope.MANAGED)
+         self.add_controller(self.shortcut_controller)
+ 
+-        hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+         sidebar = Gtk.ListBox()
+-        sidebar.connect("row-selected", self.on_sidebar_activated)
++        sidebar.add_css_class("navigation-sidebar")
++        sidebar.set_selection_mode(Gtk.SelectionMode.SINGLE)
++        self.settings_sidebar = sidebar
+         sidebar.append(self.get_sidebar_button("prefs-stack", _("Interface"), "view-grid-symbolic"))
+         sidebar.append(self.get_sidebar_button("runners-stack", _("Runners"), "applications-utilities-symbolic"))
+         sidebar.append(self.get_sidebar_button("services-stack", _("Sources"), "application-x-addon-symbolic"))
+@@ -41,16 +42,41 @@ class PreferencesDialog(GameDialogCommon):
+         sidebar.append(self.get_sidebar_button("sysinfo-stack", C_("preferences", "System"), "computer-symbolic"))
+         sidebar.append(self.get_sidebar_button("storage-stack", _("Storage"), "drive-harddisk-symbolic"))
+         sidebar.append(self.get_sidebar_button("system-stack", _("Global options"), "emblem-system-symbolic"))
+-        hbox.append(sidebar)
++
+         self.stack = Gtk.Stack()
+         self.stack.set_vhomogeneous(False)
+         self.stack.set_interpolate_size(True)
+         self.stack.set_hexpand(True)
+         self.stack.set_vexpand(True)
+-        hbox.append(self.stack)
+-        hbox.set_hexpand(True)
+-        hbox.set_vexpand(True)
+-        self.vbox.append(hbox)
++        sidebar_scroll = Gtk.ScrolledWindow(
++            hscrollbar_policy=Gtk.PolicyType.NEVER,
++            vexpand=True,
++            child=sidebar,
++        )
++        self.settings_split = Adw.OverlaySplitView(
++            min_sidebar_width=190, max_sidebar_width=250, sidebar_width_fraction=0.25,
++            sidebar=sidebar_scroll, content=self.stack,
++        )
++        self.settings_sidebar_button = Gtk.ToggleButton(
++            icon_name="sidebar-show-symbolic",
++            tooltip_text=_("Settings sections"),
++        )
++        self.get_header_bar().pack_start(self.settings_sidebar_button)
++        self.settings_split.bind_property(
++            "show-sidebar", self.settings_sidebar_button, "active",
++            GObject.BindingFlags.BIDIRECTIONAL | GObject.BindingFlags.SYNC_CREATE,
++        )
++        # BreakpointBin gives this existing Gtk.Window an adaptive native split
++        # view without changing how the app tracks or saves modeless dialogs.
++        self.settings_breakpoints = Adw.BreakpointBin(
++            child=self.settings_split, width_request=300, height_request=160,
++            hexpand=True, vexpand=True,
++        )
++        compact = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 650sp"))
++        compact.connect("apply", lambda *_: self._set_settings_compact(True))
++        compact.connect("unapply", lambda *_: self._set_settings_compact(False))
++        self.settings_breakpoints.add_breakpoint(compact)
++        self.vbox.append(self.settings_breakpoints)
+         self.stack.add_named(
+             self.build_scrolled_window(InterfacePreferencesBox(self.shortcut_controller)), "prefs-stack"
+         )
+@@ -82,8 +108,23 @@ class PreferencesDialog(GameDialogCommon):
+         self.system_box = SystemConfigBox(self.config_level, self.lutris_config)
+         self.page_generators["system-stack"] = self.system_box.generate_widgets
+         self.stack.add_named(self.build_scrolled_window(self.system_box), "system-stack")
++        sidebar.connect("row-selected", self.on_sidebar_activated)
++        sidebar.connect("row-activated", lambda *_: self._close_compact_sidebar())
++        first = sidebar.get_row_at_index(0)
++        sidebar.select_row(first)
++        self.on_sidebar_activated(sidebar, first)
++
++    def _set_settings_compact(self, compact):
++        self.settings_split.set_collapsed(compact)
++        self.settings_split.set_show_sidebar(not compact)
++
++    def _close_compact_sidebar(self):
++        if self.settings_split.get_collapsed():
++            self.settings_split.set_show_sidebar(False)
+ 
+     def on_sidebar_activated(self, _listbox, row):
++        if row is None:
++            return
+         stack_id = row.get_child().stack_id
+ 
+         generator = self.page_generators.get(stack_id)
+@@ -110,8 +151,11 @@ class PreferencesDialog(GameDialogCommon):
+         else:
+             self.set_search_entry_visibility(False)
+ 
+-        self.get_header_bar().set_show_title_buttons(not show_actions)
+-        self.stack.set_visible_child_name(row.get_child().stack_id)
++        header = self.get_header_bar()
++        header.set_show_start_title_buttons(not show_actions)
++        header.set_show_end_title_buttons(not show_actions)
++        self.stack.set_visible_child_name(stack_id)
++        self._close_compact_sidebar()
+ 
+     def get_search_entry_placeholder(self):
+         return _("Search global options")
+@@ -121,7 +165,7 @@ class PreferencesDialog(GameDialogCommon):
+         hbox.stack_id = stack_id
+         hbox.set_margin_top(12)
+         hbox.set_margin_bottom(12)
+-        hbox.set_margin_end(40)
++        hbox.set_margin_end(8)
+ 
+         icon = Gtk.Image.new_from_icon_name(icon_name)
+         icon.set_margin_start(6)
+diff --git a/lutris/gui/config/widget_generator.py b/lutris/gui/config/widget_generator.py
+index 27fd424..24a193c 100644
+--- a/lutris/gui/config/widget_generator.py
++++ b/lutris/gui/config/widget_generator.py
+@@ -7,7 +7,7 @@ from gettext import gettext as _
+ from inspect import Parameter, signature
+ from typing import TYPE_CHECKING, Any
+ 
+-from gi.repository import Gio, GLib, Gtk  # type: ignore
++from gi.repository import Adw, Gio, GLib, Gtk, Pango  # type: ignore
+ 
+ from lutris.config import LutrisConfig
+ from lutris.gui.widgets import NotificationSource
+@@ -50,6 +50,7 @@ class WidgetGenerator(ABC):
+     """
+ 
+     GeneratorFunction = Callable[[dict[str, Any], Any, Any], Gtk.Widget]
++    adaptive_layout = False
+ 
+     def __init__(
+         self, parent: "ConfigBox", widget_container: Gtk.Box | None = None, *callback_args, **callback_kwargs
+@@ -76,7 +77,7 @@ class WidgetGenerator(ABC):
+ 
+         # These accumulate results across all widgets
+         self.wrappers: dict[str, Gtk.Box] = {}
+-        self.section_frames: list[SectionFrame] = []
++        self.section_frames: list[SectionFrame | AdaptiveSection] = []
+         self.option_containers: dict[str, Gtk.Widget] = {}
+ 
+         self._generators: dict[str, WidgetGenerator.GeneratorFunction] = {
+@@ -128,7 +129,8 @@ class WidgetGenerator(ABC):
+             if option.get("section") != self._current_section:
+                 self._current_section = option.get("section")
+                 if self._current_section:
+-                    frame = SectionFrame(self._current_section)
++                    frame_type = AdaptiveSection if self.adaptive_layout else SectionFrame
++                    frame = frame_type(self._current_section)
+                     self.section_frames.append(frame)
+                     self._current_parent = frame.vbox
+                     self.widget_container.append(frame)
+@@ -276,6 +278,25 @@ class WidgetGenerator(ABC):
+         pack the widget with no label in that case.
+ 
+         This method returns the widget."""
++        if self.wrapper and self.adaptive_layout:
++            # Keep every original input and signal, but stack wide inputs
++            # beneath their title. Switches fit in a compact horizontal row.
++            compact = isinstance(widget, Gtk.Switch) and not no_label
++            self.wrapper.set_orientation(
++                Gtk.Orientation.HORIZONTAL if compact else Gtk.Orientation.VERTICAL
++            )
++            self.wrapper.set_spacing(6)
++            if not no_label and "label" in option:
++                title = Gtk.Label(label=option["label"], wrap=True, xalign=0, hexpand=True)
++                title.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
++                title.set_max_width_chars(36)
++                self.wrapper.append(title)
++            if widget:
++                widget.set_hexpand(not compact)
++                widget.set_halign(Gtk.Align.END if compact else Gtk.Align.FILL)
++                self.wrapper.append(widget)
++            return widget
++
+         if self.wrapper:
+             if not no_label and "label" in option:
+                 label = option["label"]
+@@ -499,7 +520,16 @@ class WidgetGenerator(ABC):
+         choices = self._evaluate_option("choices", None, option)
+ 
+         dropdown = KeyValueDropDown()
+-        dropdown.set_size_request(240, -1)
++        if self.adaptive_layout:
++            # A long runner name must not determine the dialog's width.
++            factory = Gtk.SignalListItemFactory()
++            factory.connect("setup", lambda _f, item: item.set_child(
++                Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, width_chars=1, max_width_chars=32)
++            ))
++            factory.connect("bind", lambda _f, item: item.get_child().set_text(item.get_item().get_string()))
++            dropdown.set_factory(factory)
++        else:
++            dropdown.set_size_request(240, -1)
+         dropdown.set_valign(Gtk.Align.CENTER)
+         entry = Gtk.Entry()
+         entry.set_hexpand(True)
+@@ -516,7 +546,8 @@ class WidgetGenerator(ABC):
+         if has_entry:
+             entry.connect("changed", on_entry_change)
+ 
+-            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
++            orientation = Gtk.Orientation.VERTICAL if self.adaptive_layout else Gtk.Orientation.HORIZONTAL
++            box = Gtk.Box(orientation=orientation, spacing=6)
+             box.append(dropdown)
+             box.append(entry)
+             box.set_valign(Gtk.Align.CENTER)
+@@ -614,6 +645,8 @@ class WidgetGenerator(ABC):
+                     value = os.path.join(self.default_directory, value)
+             file_chooser.entry.set_text(value)
+ 
++        if self.adaptive_layout:
++            file_chooser.entry.set_width_chars(1)
+         file_chooser.set_valign(Gtk.Align.CENTER)
+         file_chooser.connect("changed", on_changed)
+ 
+@@ -773,6 +806,8 @@ class WidgetGenerator(ABC):
+             text=value,
+             default_path=self.default_directory if not value else None,
+         )
++        if self.adaptive_layout:
++            directory_chooser.entry.set_width_chars(1)
+         directory_chooser.connect("changed", on_changed)
+         directory_chooser.set_valign(Gtk.Align.CENTER)
+         return self.build_option_widget(option, directory_chooser)
+@@ -945,6 +980,19 @@ class SectionFrame(Gtk.Frame):
+         return any(c.get_visible() for c in get_widget_children(self.vbox))
+ 
+ 
++class AdaptiveSection(Adw.PreferencesGroup):
++    """Native preference section retaining the generator's widget container."""
++
++    def __init__(self, section):
++        super().__init__(title=section, margin_start=8, margin_end=8, margin_top=12, margin_bottom=12)
++        self.section = section
++        self.vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
++        self.add(self.vbox)
++
++    def has_visible_children(self):
++        return any(c.get_visible() for c in get_widget_children(self.vbox))
++
++
+ class WidgetWarningMessageBox(Gtk.Box):
+     """A box to display a message with an icon inside the configuration dialog."""
+ 
+diff --git a/lutris/gui/dialogs/__init__.py b/lutris/gui/dialogs/__init__.py
+index 7fb2ec6..266ce18 100644
+--- a/lutris/gui/dialogs/__init__.py
++++ b/lutris/gui/dialogs/__init__.py
+@@ -8,7 +8,7 @@ from collections.abc import Callable
+ from gettext import gettext as _
+ from typing import TYPE_CHECKING, Any, Dict, TypeVar, cast
+ 
+-from gi.repository import Gio, GLib, GObject, Gtk
++from gi.repository import Adw, Gio, GLib, GObject, Gtk
+ 
+ from lutris import api, settings
+ from lutris.exceptions import LutrisError
+@@ -42,6 +42,7 @@ class Dialog(Gtk.Window):
+         title: str | None = None,
+         parent: Gtk.Widget | None = None,
+         use_header_bar: bool = False,
++        adwaita_header: bool = False,
+         **kwargs: Any,
+     ):
+         border_width = kwargs.pop("border_width", None)
+@@ -49,8 +50,12 @@ class Dialog(Gtk.Window):
+ 
+         self._use_header_bar = use_header_bar
+         if use_header_bar:
+-            self._header_bar: Gtk.HeaderBar | None = Gtk.HeaderBar()
+-            self._header_bar.set_show_title_buttons(False)
++            if adwaita_header:
++                self._header_bar = Adw.HeaderBar(
++                    show_start_title_buttons=False, show_end_title_buttons=False
++                )
++            else:
++                self._header_bar = Gtk.HeaderBar(show_title_buttons=False)
+             self.set_titlebar(self._header_bar)
+         else:
+             self._header_bar = None
+@@ -134,7 +139,7 @@ class Dialog(Gtk.Window):
+         """Programmatically emit the response signal, like GtkDialog.response()."""
+         self.emit("response", int(response_id))
+ 
+-    def get_header_bar(self) -> Gtk.HeaderBar:
++    def get_header_bar(self) -> Gtk.HeaderBar | Adw.HeaderBar:
+         if self._header_bar is None:
+             raise RuntimeError("This dialog was not created with use_header_bar=True")
+         return self._header_bar
+@@ -310,7 +315,7 @@ class SavableModelessDialog(ModelessDialog):
+         controller.add_shortcut(Gtk.Shortcut(trigger=trigger, action=action))
+         self.add_controller(controller)
+ 
+-    def get_header_bar(self) -> Gtk.HeaderBar:
++    def get_header_bar(self) -> Gtk.HeaderBar | Adw.HeaderBar:
+         assert self._header_bar is not None
+         return self._header_bar
+ 
